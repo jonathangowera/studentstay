@@ -178,6 +178,19 @@ export async function ownerListingDetail(supabase: Client, partnerIds: readonly 
   return { ...l, rooms: sortedRooms, bedCounts: countBeds(sortedRooms.flatMap((r) => r.beds.map((b) => b.state))) };
 }
 
+/** The moderation states that come with a note for the owner. */
+export const NOTE_STATES: readonly ModerationState[] = ["suspended", "requires_review"];
+
+/**
+ * owner_moderation_note(p_listing): the moderator's note on the owner's own listing, through the owner's session.
+ * The function returns null for a listing the owner does not own. Call it only after ownerListingDetail found the listing.
+ */
+export async function ownerModerationNote(supabase: Client, listingId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("owner_moderation_note", { p_listing: listingId });
+  if (error) throw error;
+  return typeof data === "string" && data.trim() ? data.trim() : null;
+}
+
 /** The bed's current state and listing, for the ownership and move check before a change. */
 export async function bedForChange(supabase: Client, bedId: string): Promise<{ id: string; state: BedState; listing_id: string } | null> {
   const { data, error } = await supabase.from("beds").select("id, state, rooms(listing_id)").eq("id", bedId).maybeSingle();
