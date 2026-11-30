@@ -109,6 +109,29 @@ describe("payDepositAction", () => {
     expect(out.errorRef).toMatch(/^REF-/);
   });
 
+  it.each([
+    ["ALREADY_PAID raised by record_simulated_payment", { message: "ALREADY_PAID", code: "P0001" }],
+    [
+      "a unique violation on the one-successful-deposit index",
+      { message: 'duplicate key value violates unique constraint "payments_one_successful_deposit"', code: "23505", details: "Key (application_id)=(...) already exists." },
+    ],
+  ])("maps %s to the already paid message", async (_name, error) => {
+    // The app-level check passes (no deposit seen yet), and the database refuses the second deposit.
+    const fake = signIn("student", { record: { error } });
+    const out = await payDepositAction(idle, pay());
+    expect(fake.calls.find((c) => c.table === "payments")).toBeDefined();
+    expect(out.code).toBe("ALREADY_PAID");
+    expect(out.message).toBe("This deposit is already paid. Your receipt is in Payments.");
+    expect(out.errorRef).toMatch(/^REF-/);
+  });
+
+  it("keeps the general message for a unique violation on anything else", async () => {
+    signIn("student", { record: { error: { message: 'duplicate key value violates unique constraint "bookings_pkey"', code: "23505" } } });
+    const out = await payDepositAction(idle, pay());
+    expect(out.code).toBe("23505");
+    expect(out.message).not.toMatch(/already paid/);
+  });
+
   it("maps NOT_ALLOWED from the database", async () => {
     signIn("student", { record: { error: { message: "NOT_ALLOWED", code: "42501" } } });
     const out = await payDepositAction(idle, pay());

@@ -31,6 +31,13 @@ describe("extractErrorCode", () => {
     ).toBe("STUDENT_NUMBER_TAKEN");
   });
 
+  it("recognises the one-successful-deposit index and a bare ALREADY_PAID", () => {
+    expect(
+      extractErrorCode({ code: "23505", message: 'duplicate key value violates unique constraint "payments_one_successful_deposit"' }),
+    ).toBe("ALREADY_PAID");
+    expect(extractErrorCode({ code: "P0001", message: "ALREADY_PAID" })).toBe("ALREADY_PAID");
+  });
+
   it("keeps other unique violations generic", () => {
     expect(extractErrorCode({ code: "23505", message: 'duplicate key value violates unique constraint "other"' })).toBe(
       "23505",

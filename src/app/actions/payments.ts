@@ -28,6 +28,8 @@ const fail = (code: string): PaymentState => ({ status: "error", code, message: 
  * A student pays the demonstration deposit. Steps, in order:
  * the role, the form (reference and method only), the student's own application, a fresh deposit_quote and
  * the deposits already made, then record_simulated_payment with the QUOTED amount. Any amount in the form is ignored.
+ * The database also refuses a second deposit (ALREADY_PAID, or the payments_one_successful_deposit index when two
+ * presses race); src/lib/errors.ts maps both to ALREADY_PAID, so the student sees the same message as the app check.
  */
 export async function payDepositAction(_prev: PaymentState, form: FormData): Promise<PaymentState> {
   const ref = form.get("reference");
