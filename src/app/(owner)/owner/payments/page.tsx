@@ -89,6 +89,7 @@ export default async function OwnerPaymentsPage() {
                       <td>{p.method}</td>
                       <td>
                         <PaymentStatusPill status={p.status} />
+                        {p.status === "failed" ? <small>Reason: {p.status_reason || "No reason was recorded."}</small> : null}
                       </td>
                       <td>
                         <OwnerPaymentActions paymentId={p.id} reference={p.reference} moves={ownerPaymentMoves(data.transitions, p.status)} />

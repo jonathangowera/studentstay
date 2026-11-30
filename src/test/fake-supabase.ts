@@ -5,7 +5,8 @@
  */
 import type { Role } from "@/lib/auth/roles";
 
-export type Call = { table?: string; rpc?: string; op: string; payload?: unknown; filters: string[] };
+/** columns: what a plain read selected (not recorded for the select after an insert or update). */
+export type Call = { table?: string; rpc?: string; op: string; payload?: unknown; filters: string[]; columns?: string };
 export type Reply = { data?: unknown; error?: unknown; count?: number | null };
 
 const METHODS = ["select", "insert", "update", "eq", "neq", "in", "is", "or", "order", "limit", "range", "maybeSingle", "single"];
@@ -21,7 +22,9 @@ export function fakeSupabase(role: Role | null, reply: (c: Call) => Reply | unde
         if (m === "insert" || m === "update") {
           call.op = m;
           call.payload = args[0];
-        } else if (m !== "select") call.filters.push(`${m}:${args.map((a) => JSON.stringify(a)).join(",")}`);
+        } else if (m === "select") {
+          if (call.op === "select" && typeof args[0] === "string") call.columns = args[0];
+        } else call.filters.push(`${m}:${args.map((a) => JSON.stringify(a)).join(",")}`);
         return b;
       };
     }
