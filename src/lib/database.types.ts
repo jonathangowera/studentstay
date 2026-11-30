@@ -1096,6 +1096,7 @@ export type Database = {
           purpose: Database["public"]["Enums"]["payment_purpose"]
           reference: string
           status: Database["public"]["Enums"]["payment_status"]
+          status_reason: string | null
           updated_at: string
         }
         Insert: {
@@ -1111,6 +1112,7 @@ export type Database = {
           purpose: Database["public"]["Enums"]["payment_purpose"]
           reference?: string
           status?: Database["public"]["Enums"]["payment_status"]
+          status_reason?: string | null
           updated_at?: string
         }
         Update: {
@@ -1126,6 +1128,7 @@ export type Database = {
           purpose?: Database["public"]["Enums"]["payment_purpose"]
           reference?: string
           status?: Database["public"]["Enums"]["payment_status"]
+          status_reason?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1545,6 +1548,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      owner_moderation_note: { Args: { p_listing: string }; Returns: string }
       owner_of_application: { Args: { p: string }; Returns: boolean }
       owns_listing: { Args: { p: string }; Returns: boolean }
       publish_announcement: { Args: { p_id: string }; Returns: number }
@@ -1578,6 +1582,7 @@ export type Database = {
           purpose: Database["public"]["Enums"]["payment_purpose"]
           reference: string
           status: Database["public"]["Enums"]["payment_status"]
+          status_reason: string | null
           updated_at: string
         }
         SetofOptions: {
