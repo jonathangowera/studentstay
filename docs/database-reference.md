@@ -24,7 +24,7 @@ If this file and the SQL disagree, the SQL wins. Update this file in the same pu
 | allocation_runs | One engine run for one application, plus the administrator decision. |
 | allocation_candidates | Ranked rooms with score breakdown, and excluded rooms with reasons. |
 | bookings | A student's claim on one bed for a period. Cannot overlap for one bed. |
-| payments | Simulated payments only (`is_simulated` must be true). |
+| payments | Simulated payments only (`is_simulated` must be true). `status_reason` holds why an owner marked a payment failed (since `20261130000000_tidy.sql`). |
 | maintenance_tickets | Repair requests. `status` changes only through functions. |
 | ticket_events | Ticket timeline. Filled by a trigger. Read only. |
 | announcements | A message with an audience. Sent with `publish_announcement`. |
@@ -40,8 +40,16 @@ Views: `listing_cards` (public, published listings with bed counts, `is_stale`, 
 Since `20261112000001_limit_public_columns.sql`, visitors and signed-in users can read only some columns of `beds` and `listings`.
 - Always list the columns you need: `select('id, name, area')`. Never `select('*')` or `select()` with no columns on `listings`, `rooms` or `beds`. On `beds` and `listings` it fails; on `rooms` it is the same rule for consistency.
 - Visitors (`anon`) read `beds`: id, room_id, label, state, created_at. Signed-in users also read state_note, state_changed_at, hold_expires_at. Nobody reads held_for_application_id or state_changed_by from the browser.
-- Visitors read `listings`: id, institution_id, name, type, area, address, description, house_rules, gender, gender_note, facilities, rent_unit, deposit_note, min_stay_note, verification, last_updated_at, lat, lng. Signed-in users also read partner_id, moderation, created_at, updated_at. `moderation_note` is not readable from the browser.
-- Row-level security still decides which rows. Owners who need `moderation_note` will need a grant or a function (to decide in slice S2/S6).
+- Visitors read `listings`: id, institution_id, name, type, area, address, description, house_rules, gender, gender_note, facilities, rent_unit, deposit_note, min_stay_note, verification, last_updated_at, lat, lng. Signed-in users also read partner_id, moderation, created_at, updated_at. The `moderation_note` column is not readable from the browser.
+- Owners read the note on their own listing with `owner_moderation_note(p_listing)` (see the server-side actions). It returns null for a listing they do not own.
+- Row-level security still decides which rows.
+
+## Public search: budget and rent unit
+The budget a student types is a monthly figure. Hostel prices are stored per term (`listings.rent_unit = 'term'`). Search (`src/lib/listings/filters.ts`, applied by `src/server/listings.ts`) compares a term price as price / `TERM_MONTHS` (5, from `src/lib/allocation/constants.ts`), the same rule as the allocation engine. Month prices are compared as stored.
+- The database query writes this as price <= budget x `TERM_MONTHS`, which gives the same answer. Budget alone: one `or=` filter on `listing_cards` with a month branch (`rent_unit.eq.month`, `price_from.lte.<max>`, `price_to.gte.<min>`) and a term branch (the same with the budget x 5).
+- Room type and budget together: the `rooms` query runs once per rent unit, filtering on the embedded `listings!inner(rent_unit)`, and the listing ids are merged.
+- Example: a budget of K1,500 a month keeps a hostel at K7,500 a term (K1,500 a month) and drops one at K7,505 a term (K1,501 a month).
+- Prices shown on cards, the compare page and the property page are never converted. They stay as stored, with "per term" or "per month". Price sort still uses the stored `price_from`.
 
 ## State lists
 - `allocation_decision`: pending, approved, modified, rejected, rerun
@@ -119,23 +127,24 @@ Any other change raises `INVALID_TRANSITION`. They are rows in `state_transition
 - `shortlist`, `notifications.read_at`, `documents` (upload record), `announcements` (create), `listings` (create as draft, edit details), `rooms`, `listing_distances`, `partners`.
 - `beds.state`, `state_note`: owners for their own listing, administrators for their own hostel. Changes must follow the allowed list.
 - `maintenance_tickets`: create (student with a live booking); owner or administrator can edit priority, access notes, due date.
-- `payments.status`: the owner of that tenancy only.
+- `payments.status` and `payments.status_reason`: the owner of that tenancy only.
 - Not writable at all from the browser: `bookings`, `allocation_*`, `audit_events`, `application_events`, `ticket_events`, `state_transitions`, any `status` or `moderation` column.
 
 ## Server-side actions (call with `supabase.rpc('name', {...})`)
 | Function | Who | Notes |
 |---|---|---|
 | `submit_application(p_app)` | student | Returns `submitted` or `profile_incomplete`. Needs a verified email. |
-| `withdraw_application(p_app, p_reason)` | student | Releases every bed set aside. Cancels a reserved booking. |
+| `withdraw_application(p_app, p_reason)` | student | Releases every bed set aside. Cancels a reserved booking. A repeat call on a withdrawn application does nothing, so the first reason is kept. |
 | `decide_allocation(p_run, p_decision, p_bed, p_note, p_start, p_end)` | university administrator | `p_decision`: `approved`, `modified`, `rejected`, `rerun`. `modified` needs `p_bed` and a note; `rejected` needs a note. Creates the booking. |
 | `decide_private_application(p_app, p_decision, p_bed, p_note)` | owner of the listing | `p_decision`: `accepted` (needs `p_bed`, holds it 48 hours) or `declined` (needs a note). |
-| `record_simulated_payment(p_app, p_purpose, p_amount, p_method)` | student | A `deposit` on an accepted application confirms the booking. Returns the payment row. |
+| `record_simulated_payment(p_app, p_purpose, p_amount, p_method)` | student | A `deposit` on an accepted application confirms the booking. Returns the payment row. Raises `ALREADY_PAID` when the application already has a successful deposit; the unique index `payments_one_successful_deposit` backs this up for two calls at the same moment. |
 | `assign_ticket(p_ticket, p_technician, p_note)` | owner or administrator of the property | |
 | `set_ticket_status(p_ticket, p_new, p_note)` | technician (own: in_progress, completed, escalated), student (reopen within 7 days), owner (escalated, cancelled), administrator (escalated) | |
 | `submit_listing_for_moderation(p_listing)` | owner or hostel administrator | |
 | `moderate_listing(p_listing, p_state, p_note)` | partnered administrator or system administrator | `p_state`: `published`, `requires_review`, `suspended`. A note is required for the last two. |
 | `confirm_listing_availability(p_listing)` | owner or hostel administrator | Refreshes "last updated". |
-| `confirm_student_number(p_student)` | university administrator of that institution | |
+| `confirm_student_number(p_student)` | university administrator of that institution | Writes `profiles.student_number_confirmed` to the audit log. |
+| `owner_moderation_note(p_listing)` | owner of the listing | Returns the listing's `moderation_note`, or null when the caller does not own the listing. Read only. |
 | `publish_announcement(p_id)` | the author | Returns the number of recipients. |
 
 Server only (service role). Called by the allocation engine's server action, never from the browser:
@@ -179,7 +188,7 @@ Every read and write uses the signed-in person's own session. No service role.
 | `/student/pay/[reference]` | student | own application, `deposit_quote`, own deposit `payments`, booking `deposit_due_at` (Approved) | `record_simulated_payment(p_app, 'deposit', <quoted amount>, 'Mobile money (simulated)' or 'Card (simulated)')` |
 | `/student/payments` | student | own `payments` (`payer_id` = the student), application references | none |
 | `/student/payments/[reference]` | student | one own payment, its booking, bed, room and listing (published listings only), application reference | none |
-| `/owner/payments` | owner | the owner's listings (as on `/owner/tickets`), `payments` (row-level security), their `bookings`, `beds`, `rooms`, `private_application_inbox` for the listing and reference, `state_transitions` for `payment` | `payments.status`, guarded with `.eq('status', <current>)`; only `successful` or `failed`, only when the table allows it |
+| `/owner/payments` | owner | the owner's listings (as on `/owner/tickets`), `payments` with `status_reason` (row-level security), their `bookings`, `beds`, `rooms`, `private_application_inbox` for the listing and reference, `state_transitions` for `payment` | `payments.status` and `status_reason` in one update, guarded with `.eq('status', <current>)`; only `successful` or `failed`, only when the table allows it |
 | `/admin` (payments card), `/admin/payments` | university administrator | head counts per status on `payments`; the latest 100 `payments` with application references (row-level security: applications of their institution) | none |
 | `/system` | system administrator | head counts per state on `profiles`, `listings`, `applications`, `maintenance_tickets`, `beds`; the latest 10 `audit_events` with names | none |
 
@@ -191,8 +200,9 @@ Rules the screens follow:
 - Payments (code: `src/lib/payments/`, `src/server/payments.ts`, `src/app/actions/payments.ts`):
   - Every payment screen and receipt shows "Demonstration payment. No real money moves." There are no number fields. The student picks Mobile money or Card; the form sends only the application reference and the method key.
   - The pay action runs in this order: `requireRole('student')`, the form, the student's own application, a fresh `deposit_quote` and the student's earlier deposits, the checks below, then `record_simulated_payment` with the quoted amount. Any amount in the form is ignored.
-  - `record_simulated_payment` does not refuse a second deposit or an expired hold, so the app checks first: a successful deposit already exists (`ALREADY_PAID`), no quote (`NO_QUOTE`), `hold_expires_at` has passed (`HOLD_EXPIRED`). The 72 hour `deposit_due_at` of an approved booking is shown as "Pay by" but not enforced.
-  - Owner moves come from `state_transitions` for `payment`, narrowed to `successful` (Mark received) and `failed` (Mark failed), and only on a payment whose booking or private application is on the owner's own listing. Mark failed needs a reason. There is no column for it yet, so the reason goes to the server log under a reference code (TODO: add `payments.status_reason`).
+  - The app checks first: a successful deposit already exists (`ALREADY_PAID`), no quote (`NO_QUOTE`), `hold_expires_at` has passed (`HOLD_EXPIRED`). The database also refuses a second deposit: `record_simulated_payment` raises `ALREADY_PAID`, and the unique index `payments_one_successful_deposit` raises `23505` when two presses race. `src/lib/errors.ts` maps both to `ALREADY_PAID`, so the student sees the same message. The database does not check an expired hold. The 72 hour `deposit_due_at` of an approved booking is shown as "Pay by" but not enforced.
+  - Owner moves come from `state_transitions` for `payment`, narrowed to `successful` (Mark received) and `failed` (Mark failed), and only on a payment whose booking or private application is on the owner's own listing. Mark failed needs a reason (at most 500 characters), saved in `payments.status_reason` in the same update as the status. Mark received sets `status_reason` to null. The owner payments page shows the reason under a Failed pill.
+- Owner listing page (`/owner/listings/[id]`): after the owner's own listing is found, and only when it is Suspended or Requires review, the page calls `owner_moderation_note` with the owner's own session and shows the note under the moderation pill ("Note from the moderator"). With no note it says "The moderator did not add a note." Another owner's listing is still not found, and its note is never asked for. If the note fails to load, the rest of the page still works.
 - Counts use `count: 'exact', head: true` requests, so the 1,000-row page limit never cuts a total short.
 
 ## Error codes
@@ -244,7 +254,8 @@ App-level checks (not raised by the database, mapped in `src/lib/errors.ts`):
 | `INVALID_TRANSITION` (system listing moderation) | Publish on anything but `awaiting_moderation`, or a move the table does not allow | That change is not possible from the listing's current state. Refresh the page to see the latest state. |
 | `NOTE_REQUIRED` (suspend) | Suspend without a reason (checked in the form and by `moderate_listing`) | Give a reason. The owner sees it. |
 | `NOT_A_TECHNICIAN` (checked before the call) | The chosen person is not in `list_technicians()` | Choose a technician from the list. |
-| `ALREADY_PAID` (student, checked before the call) | A successful deposit already exists for this application | This deposit is already paid. Your receipt is in Payments. |
+| `ALREADY_PAID` (student, checked before the call, also raised by `record_simulated_payment`) | A successful deposit already exists for this application | This deposit is already paid. Your receipt is in Payments. |
+| SQLSTATE `23505` on `payments_one_successful_deposit` | A second successful deposit for the same application, from two presses at the same moment. Mapped to `ALREADY_PAID` | This deposit is already paid. Your receipt is in Payments. |
 | `HOLD_EXPIRED` (student, checked before the call) | The quote's `hold_expires_at` has passed | The time to pay has passed, so the bed is no longer held for you. Nothing was paid. |
 | `NO_QUOTE` (student, checked before the call) | `deposit_quote` returns nothing: not Accepted or Approved, or no held or reserved bed | There is no deposit to pay on this application. |
 | `NOT_ALLOWED` or `42501` from `record_simulated_payment` | Not the student's own application | You can only pay for your own applications. |
@@ -281,8 +292,5 @@ Session expiry is not enforced yet. The PRD default (OD-04: 30 minutes for staff
 - One open university allocation application per student is checked in the app only (`src/lib/applications/rules.ts`). The unique index `applications_one_open_per_listing` does not cover it, because university applications have no `listing_id`. A database rule can come later.
 - Notification links written by the database use `/applications/<reference>`. The app redirects them to `/student/applications/<reference>` (only for references like `APP-2026-0412`).
 - `submit_application` reads institution and student number from the student's profile, not the application. The apply wizard saves them to the profile first, which resets the profile's confirmation (`student_number_matched`).
-- Owners cannot read `moderation_note` on `listings`. S2 will add a view limited to listings the person manages.
 - `record_simulated_payment` always writes `successful`, so nothing creates a `pending` payment yet and the owner's Mark received and Mark failed do not appear on demo data. They are built and tested for when pending payments exist.
-- Two Pay presses sent at the same moment could both pass the app's "already paid" check and record two deposits. The button is disabled while it submits. A database guard (for example a unique index on one successful deposit per application) needs a migration.
-- `payments` has no reason column for Mark failed (see the payment rules above).
-- The `shortlist` table does not restrict inserts to students at database level. The screens hide the heart for owners. A later migration will restrict it.
+- The database does not refuse a deposit after `hold_expires_at`. The pay action checks it (`HOLD_EXPIRED`).
