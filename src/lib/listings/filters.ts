@@ -9,7 +9,13 @@
  *
  * The plans are applied by src/server/listings.ts. They are plain data so they can be unit tested without a
  * database. All filtering happens in the database, never in the browser.
+ *
+ * Budget and rent unit: the budget is always a MONTHLY figure. Hostel prices are stored per term (rent_unit 'term'),
+ * so a term price is compared as price / TERM_MONTHS, the same rule as the allocation engine. In the database that is
+ * written as price <= budget * TERM_MONTHS, which gives the same answer without dividing. Month prices are compared
+ * as stored. Prices shown on cards are never changed: they stay as stored, with "per term" or "per month".
  */
+import { TERM_MONTHS } from "@/lib/allocation/constants";
 import {
   GENDERS,
   LISTING_TYPES,
@@ -38,7 +44,7 @@ export type ViewMode = "grid" | "list";
 export type ListingFilters = {
   institution: string | null; // institution code, for example UNZA
   area: string | null;
-  min: number | null; // monthly budget, kwacha (compared as stored; hostels are per term)
+  min: number | null; // monthly budget, kwacha (term prices are compared as price / TERM_MONTHS)
   max: number | null;
   types: ListingType[];
   rooms: RoomType[];
@@ -197,12 +203,32 @@ export function hasActiveFilters(f: ListingFilters): boolean {
 
 // ---------------------------------------------------------------- query plan
 
+/** A simple comparison, the only kind allowed inside an anyOf group. */
+export type ScalarOp = { op: "eq"; column: string; value: string | boolean } | { op: "gt" | "gte" | "lte"; column: string; value: number };
+
 export type FilterOp =
-  | { op: "eq"; column: string; value: string | boolean }
-  | { op: "gt" | "gte" | "lte"; column: string; value: number }
+  | ScalarOp
   | { op: "in"; column: string; value: string[] }
   | { op: "contains" | "overlaps"; column: string; value: string[] }
-  | { op: "notNull"; column: string };
+  | { op: "notNull"; column: string }
+  /** At least one group must pass; every comparison in a group must pass. Sent to PostgREST as or=(and(...),and(...)). */
+  | { op: "anyOf"; groups: ScalarOp[][] };
+
+export const RENT_UNITS = ["month", "term"] as const;
+export type RentUnit = (typeof RENT_UNITS)[number];
+
+/** A monthly budget as a figure in the listing's own rent unit: a term price covers TERM_MONTHS months. */
+export function budgetInUnit(monthly: number, unit: RentUnit): number {
+  return unit === "term" ? monthly * TERM_MONTHS : monthly;
+}
+
+/** Comparisons for one rent unit: the price range (or one price) against the budget converted to that unit. */
+function budgetOps(unit: RentUnit, unitColumn: string, low: string, high: string, min: number | null, max: number | null): ScalarOp[] {
+  const ops: ScalarOp[] = [{ op: "eq", column: unitColumn, value: unit }];
+  if (max !== null) ops.push({ op: "lte", column: low, value: budgetInUnit(max, unit) });
+  if (min !== null) ops.push({ op: "gte", column: high, value: budgetInUnit(min, unit) });
+  return ops;
+}
 
 export type OrderOp = { column: string; ascending: boolean; nullsFirst: boolean };
 
@@ -242,12 +268,14 @@ export function roomMatchFor(f: ListingFilters): RoomMatch | null {
   return { roomTypes: [...f.rooms], min: f.min, max: f.max, freeBedsOnly: f.freeOnly };
 }
 
-/** Filters for the rooms table. "beds.state" filters the room's embedded beds (an inner join when used). */
-export function roomQueryPlan(m: RoomMatch): FilterOp[] {
-  // TODO(OD): hostel prices are per term and are compared as stored. The term length is an open decision.
+/**
+ * Filters for the rooms table, for listings with one rent unit. The search runs this once per unit (RENT_UNITS),
+ * because a room's price is per term or per month depending on its listing. "listings.rent_unit" and "beds.state"
+ * filter the room's embedded listing and beds (inner joins).
+ */
+export function roomQueryPlan(m: RoomMatch, unit: RentUnit): FilterOp[] {
   const ops: FilterOp[] = [{ op: "in", column: "room_type", value: [...m.roomTypes] }];
-  if (m.max !== null) ops.push({ op: "lte", column: "price_zmw", value: m.max });
-  if (m.min !== null) ops.push({ op: "gte", column: "price_zmw", value: m.min });
+  ops.push(...budgetOps(unit, "listings.rent_unit", "price_zmw", "price_zmw", m.min, m.max));
   if (m.freeBedsOnly) ops.push({ op: "eq", column: "beds.state", value: "available" });
   return ops;
 }
@@ -272,10 +300,10 @@ export function listingQueryPlan(f: ListingFilters, opts: PlanOptions = {}): Que
     // Room type and budget (and the free bed, when asked) were matched room by room. Keep only those listings.
     filters.push({ op: "in", column: "id", value: [...new Set(opts.roomListingIds)] });
   } else {
-    // Budget alone: the listing's price range overlaps the budget range.
-    // TODO(OD): hostel prices are per term and are compared as stored. The term length is an open decision.
-    if (f.max !== null) filters.push({ op: "lte", column: "price_from", value: f.max });
-    if (f.min !== null) filters.push({ op: "gte", column: "price_to", value: f.min });
+    // Budget alone: the listing's price range overlaps the budget range, in the listing's own rent unit.
+    if (f.max !== null || f.min !== null) {
+      filters.push({ op: "anyOf", groups: RENT_UNITS.map((u) => budgetOps(u, "rent_unit", "price_from", "price_to", f.min, f.max)) });
+    }
     // Room type alone: any of the chosen types. With "only free beds", that type must have a free bed.
     if (f.rooms.length) {
       filters.push({ op: "overlaps", column: f.freeOnly ? "free_room_types" : "room_types", value: [...f.rooms] });

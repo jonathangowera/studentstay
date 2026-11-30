@@ -15,7 +15,7 @@ import { reportError } from "@/lib/errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
-import { listingQueryPlan, roomMatchFor, roomQueryPlan, type ListingFilters, type QueryPlan } from "@/lib/listings/filters";
+import { RENT_UNITS, listingQueryPlan, roomMatchFor, roomQueryPlan, type ListingFilters, type QueryPlan, type ScalarOp } from "@/lib/listings/filters";
 import { isUuid } from "@/lib/listings/compare";
 import { roomTypeRangesByListing, type RoomTypeRange } from "@/lib/listings/rooms";
 import type { BedState, RoomType } from "@/lib/listings/labels";
@@ -65,6 +65,7 @@ type Chain = {
   contains(column: string, value: readonly unknown[]): Chain;
   overlaps(column: string, value: readonly unknown[]): Chain;
   not(column: string, operator: string, value: unknown): Chain;
+  or(filters: string): Chain;
   order(column: string, options: { ascending: boolean; nullsFirst: boolean }): Chain;
   range(from: number, to: number): Chain;
 };
@@ -104,9 +105,17 @@ function applyFilters<Q>(query: Q, ops: QueryPlan["filters"]): Q {
       case "notNull":
         q = q.not(f.column, "is", null);
         break;
+      case "anyOf":
+        q = q.or(orFilter(f.groups));
+        break;
     }
   }
   return q as unknown as Q;
+}
+
+/** PostgREST or= text: "and(rent_unit.eq.month,price_from.lte.1500),and(rent_unit.eq.term,price_from.lte.7500)". */
+export function orFilter(groups: readonly ScalarOp[][]): string {
+  return groups.map((g) => `and(${g.map((o) => `${o.column}.${o.op}.${String(o.value)}`).join(",")})`).join(",");
 }
 
 /**
@@ -116,11 +125,16 @@ function applyFilters<Q>(query: Q, ops: QueryPlan["filters"]): Q {
 async function listingIdsWithMatchingRoom(supabase: Client, filters: ListingFilters): Promise<string[] | undefined> {
   const match = roomMatchFor(filters);
   if (!match) return undefined;
-  // Named columns only. beds!inner keeps only rooms with at least one bed that passes the beds.state filter.
-  const columns = match.freeBedsOnly ? "listing_id, beds!inner(id)" : "listing_id";
-  const { data, error } = await applyFilters(supabase.from("rooms").select(columns), roomQueryPlan(match));
-  if (error) throw error;
-  return [...new Set(((data ?? []) as unknown as { listing_id: string }[]).map((r) => r.listing_id))];
+  // Named columns only. listings!inner carries the rent unit filter; beds!inner keeps only rooms with at least one
+  // bed that passes the beds.state filter. One query per rent unit, because term prices are compared per month.
+  const columns = match.freeBedsOnly ? "listing_id, listings!inner(rent_unit), beds!inner(id)" : "listing_id, listings!inner(rent_unit)";
+  const results = await Promise.all(RENT_UNITS.map((unit) => applyFilters(supabase.from("rooms").select(columns), roomQueryPlan(match, unit))));
+  const ids = new Set<string>();
+  for (const { data, error } of results) {
+    if (error) throw error;
+    for (const r of (data ?? []) as unknown as { listing_id: string }[]) ids.add(r.listing_id);
+  }
+  return [...ids];
 }
 
 /** PostgREST: "Requested range not satisfiable", the offset is past the last row. */
