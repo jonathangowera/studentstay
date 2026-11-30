@@ -23,6 +23,7 @@ import {
   type Notification,
   type Targets,
 } from "@/server/applications";
+import { myPaymentCount } from "@/server/payments";
 import { myOpenTicketCount } from "@/server/repairs";
 import { requireRole } from "@/server/session";
 
@@ -47,10 +48,11 @@ export default async function StudentDashboard(props: PageProps<"/student">) {
     latest: Notification[];
     institution: string | null;
     repairs: number;
+    payments: number;
   } | null = null;
   let errorRef: string | null = null;
   try {
-    const [verified, apps, saved, unread, latest, inst, repairs] = await Promise.all([
+    const [verified, apps, saved, unread, latest, inst, repairs, payments] = await Promise.all([
       emailVerified(supabase),
       myApplications(supabase, session.userId),
       shortlistCount(supabase, session.userId),
@@ -60,9 +62,10 @@ export default async function StudentDashboard(props: PageProps<"/student">) {
         ? supabase.from("institutions").select("name").eq("id", p.institution_id).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       myOpenTicketCount(supabase, session.userId),
+      myPaymentCount(supabase, session.userId),
     ]);
     if (inst.error) throw inst.error;
-    data = { verified, apps, targets: await targetsFor(supabase, apps), saved, unread, latest, institution: inst.data?.name ?? null, repairs };
+    data = { verified, apps, targets: await targetsFor(supabase, apps), saved, unread, latest, institution: inst.data?.name ?? null, repairs, payments };
   } catch (err) {
     unstable_rethrow(err);
     errorRef = reportError("load dashboard", err).reference;
@@ -205,6 +208,22 @@ export default async function StudentDashboard(props: PageProps<"/student">) {
               </p>
               <Link className="btn sm" href="/student/repairs">
                 {data.repairs ? "Follow your repairs" : "Report a repair"}
+              </Link>
+            </div>
+          </section>
+          <section className="card" aria-labelledby="dpay-h">
+            <div className="card-h">
+              <h2 id="dpay-h">Payments</h2>
+            </div>
+            <div className="card-b stack-s">
+              <p className="muted">
+                {data.payments
+                  ? `You have ${data.payments} demonstration ${data.payments === 1 ? "payment" : "payments"}.`
+                  : "You have no payments yet. A deposit is due once a bed is set aside for you."}
+              </p>
+              <p className="muted small">Demonstration payment. No real money moves.</p>
+              <Link className="btn sm" href="/student/payments">
+                {data.payments ? "See your payments" : "Open payments"}
               </Link>
             </div>
           </section>
