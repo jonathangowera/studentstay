@@ -4,7 +4,7 @@ import type { Client } from "@/server/applications";
 
 vi.mock("server-only", () => ({}));
 
-import { depositCard, myPayments } from "./payments";
+import { depositCard, myPayments, myReceipt } from "./payments";
 
 const APP = "66666666-6666-4666-8666-666666666666";
 const QUOTE = { listing_name: "Olympia Park Rooms", room_number: "4", bed_label: "A", amount_zmw: 1350, rent_unit: "month", hold_expires_at: "2026-12-01T10:00:00Z" };
@@ -73,5 +73,39 @@ describe("myPayments", () => {
     const { fake, supabase } = client(() => ({ data: [] }));
     expect(await myPayments(supabase, USER_ID)).toEqual([]);
     expect(fake.calls.some((c) => c.table === "applications")).toBe(false);
+  });
+});
+
+describe("myReceipt", () => {
+  const BOOKING = "12121212-1212-4212-8212-121212121212";
+  const BED = "13131313-1313-4313-8313-131313131313";
+  const ROOM = "14141414-1414-4414-8414-141414141414";
+  const LISTING = "15151515-1515-4515-8515-151515151515";
+
+  it("finds the student's own payment by reference and the bed it confirmed", async () => {
+    const { fake, supabase } = client((c) => {
+      if (c.table === "payments")
+        return {
+          data: { id: "p1", reference: "SIM-30901", application_id: APP, booking_id: BOOKING, purpose: "deposit", amount_zmw: 1350, status: "successful", method: "Mobile money (simulated)", created_at: "2026-11-30T08:00:00Z" },
+        };
+      if (c.table === "applications") return { data: [{ id: APP, reference: "APP-2026-0412" }] };
+      if (c.table === "bookings") return { data: { bed_id: BED } };
+      if (c.table === "beds" && c.filters.some((f) => f.includes("room_id"))) return { data: { id: BED, room_id: ROOM } };
+      if (c.table === "beds") return { data: { id: BED, label: "A" } };
+      if (c.table === "rooms") return { data: { id: ROOM, room_number: "4", room_type: "single", price_zmw: 1350, wing: null, listing_id: LISTING } };
+      if (c.table === "listings") return { data: { id: LISTING, name: "Olympia Park Rooms", rent_unit: "month" } };
+      return undefined;
+    });
+    const out = await myReceipt(supabase, USER_ID, "SIM-30901");
+    expect(out?.place).toMatchObject({ listingName: "Olympia Park Rooms", roomNumber: "4", bedLabel: "A" });
+    expect(out?.applicationReference).toBe("APP-2026-0412");
+    const pay = fake.calls.find((c) => c.table === "payments");
+    expect(pay?.filters).toEqual(expect.arrayContaining([`eq:"payer_id","${USER_ID}"`, `eq:"reference","SIM-30901"`]));
+  });
+
+  it("is null for a payment that is not the student's", async () => {
+    const { fake, supabase } = client(() => undefined);
+    expect(await myReceipt(supabase, USER_ID, "SIM-1")).toBeNull();
+    expect(fake.calls).toHaveLength(1);
   });
 });

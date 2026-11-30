@@ -1298,3 +1298,10 @@ fieldset.field legend { font-weight: 600; font-size: 0.875rem; margin-bottom: 0.
 .price-form .field { gap: 0.25rem; }
 .price-form input { width: 7.5rem; }
 .small { font-size: 0.8125rem; }
+
+/* Receipts print without the header, navigation and buttons. The demonstration notice stays. */
+@media print {
+  .sh, .crumbs, .no-print { display: none !important; }
+  body { background: #fff; }
+  .card { box-shadow: none; border: 1px solid var(--line-2); }
+}
