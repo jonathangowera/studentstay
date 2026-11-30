@@ -212,8 +212,15 @@ export async function ownerPayments(supabase: Client, ownerId: string): Promise<
     .filter((p) => p.listingId !== null && names.has(p.listingId));
 }
 
-/** One payment by id, only when it is on one of the owner's properties. */
-export async function ownerPaymentById(supabase: Client, ownerId: string, paymentId: string): Promise<OwnerPayment | null> {
+/**
+ * One payment by id, and whether it is on one of the owner's properties.
+ * Null when the owner cannot read it at all.
+ */
+export async function ownerPaymentById(
+  supabase: Client,
+  ownerId: string,
+  paymentId: string,
+): Promise<{ payment: OwnerPayment; inScope: boolean } | null> {
   const { data, error } = await supabase.from("payments").select(PAYMENT_COLUMNS).eq("id", paymentId).maybeSingle();
   if (error) throw error;
   if (!data) return null;
@@ -224,7 +231,7 @@ export async function ownerPaymentById(supabase: Client, ownerId: string, paymen
   ]);
   const where = placeOf(p);
   const listing = scope.find((l) => l.id === where.listingId);
-  return listing ? { ...p, ...where, listingName: listing.name } : null;
+  return { payment: { ...p, ...where, listingName: listing?.name ?? null }, inScope: !!listing };
 }
 
 // ---------------------------------------------------------------- university administrator
