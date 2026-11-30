@@ -1,0 +1,16 @@
+import { describe, expect, it } from "vitest";
+import { NAV } from "./nav";
+
+describe("navigation", () => {
+  it("has Payments for students and owners", () => {
+    expect(NAV.student).toContainEqual({ href: "/student/payments", label: "Payments" });
+    expect(NAV.owner).toContainEqual({ href: "/owner/payments", label: "Payments" });
+  });
+
+  it("keeps every link inside the role's own area", () => {
+    for (const [role, items] of Object.entries(NAV)) {
+      const prefix = { student: "/student", owner: "/owner", university_admin: "/admin", technician: "/technician", system_admin: "/system" }[role];
+      for (const i of items) if (i.href !== "/listings") expect(i.href.startsWith(prefix!)).toBe(true);
+    }
+  });
+});

@@ -1,52 +1,14 @@
 import { unstable_rethrow } from "next/navigation";
 import { ROLE_HOME, ROLE_LABEL, type Role } from "@/lib/auth/roles";
+import { NAV } from "@/lib/nav";
 import { getSession } from "@/server/session";
 import { createClient } from "@/lib/supabase/server";
 import { reportError } from "@/lib/errors";
 import { unreadCount } from "@/server/applications";
 import { Brand } from "./Brand";
-import { NavLinks, type NavItem } from "./NavLinks";
+import { NavLinks } from "./NavLinks";
 import { SignOutButton } from "./SignOutButton";
 
-const NAV: Record<Role, NavItem[]> = {
-  student: [
-    { href: "/student", label: "Home" },
-    { href: "/listings", label: "Find a home" },
-    { href: "/student/applications", label: "Applications" },
-    { href: "/student/shortlist", label: "Shortlist" },
-    { href: "/student/payments", label: "Payments" },
-    { href: "/student/repairs", label: "Repairs" },
-    { href: "/student/notifications", label: "Notifications" },
-    { href: "/student/profile", label: "Profile" },
-  ],
-  owner: [
-    { href: "/owner", label: "Home" },
-    { href: "/owner/listings", label: "Properties" },
-    { href: "/owner/applications", label: "Applications" },
-    { href: "/owner/tickets", label: "Maintenance" },
-    { href: "/owner/profile", label: "Profile" },
-    { href: "/owner/audit", label: "Audit log" },
-  ],
-  university_admin: [
-    { href: "/admin", label: "Overview" },
-    { href: "/admin/applications", label: "Applications" },
-    { href: "/admin/rules", label: "Allocation rules" },
-    { href: "/admin/tickets", label: "Maintenance" },
-    { href: "/admin/profile", label: "Profile" },
-    { href: "/admin/audit", label: "Audit log" },
-  ],
-  technician: [
-    { href: "/technician", label: "Home" },
-    { href: "/technician/profile", label: "Profile" },
-  ],
-  system_admin: [
-    { href: "/system", label: "Home" },
-    { href: "/system/listings", label: "Listings" },
-    { href: "/system/users", label: "Users" },
-    { href: "/system/profile", label: "Profile" },
-    { href: "/system/audit", label: "Audit log" },
-  ],
-};
 
 /**
  * Header and frame for a role area. Display only: every page under it calls requireRole itself,
