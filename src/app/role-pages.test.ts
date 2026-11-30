@@ -24,6 +24,7 @@ import OwnerListings from "./(owner)/owner/listings/page";
 import OwnerListing from "./(owner)/owner/listings/[id]/page";
 import SystemListings from "./(system)/system/listings/page";
 import SystemUsers from "./(system)/system/users/page";
+import StudentApplication from "./(student)/student/applications/[reference]/page";
 
 type AnyPage = (props: { params: Promise<Record<string, string>>; searchParams: Promise<Record<string, string>> }) => Promise<unknown>;
 
@@ -40,6 +41,7 @@ const PAGES: { name: string; role: Role; page: AnyPage; params: Record<string, s
   { name: "/owner/listings", role: "owner", page: OwnerListings as unknown as AnyPage, params: {} },
   { name: "/system/listings", role: "system_admin", page: SystemListings as unknown as AnyPage, params: {} },
   { name: "/system/users", role: "system_admin", page: SystemUsers as unknown as AnyPage, params: {} },
+  { name: "/student/applications/[reference]", role: "student", page: StudentApplication as unknown as AnyPage, params: { reference: "APP-2026-0412" } },
   { name: "/owner/listings/[id]", role: "owner", page: OwnerListing as unknown as AnyPage, params: { id: "77777777-7777-4777-8777-777777777777" } },
 ];
 

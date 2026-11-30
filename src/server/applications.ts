@@ -133,7 +133,7 @@ async function roomPlace(supabase: Client, roomId: string, bedId: string | null)
   };
 }
 
-async function bedPlace(supabase: Client, bedId: string): Promise<BedPlace | null> {
+export async function bedPlace(supabase: Client, bedId: string): Promise<BedPlace | null> {
   const { data: bed, error } = await supabase.from("beds").select("id, room_id").eq("id", bedId).maybeSingle();
   if (error) throw error;
   return bed ? roomPlace(supabase, bed.room_id, bedId) : null;
