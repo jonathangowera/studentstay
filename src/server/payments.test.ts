@@ -4,7 +4,7 @@ import type { Client } from "@/server/applications";
 
 vi.mock("server-only", () => ({}));
 
-import { depositCard, myPayments, myReceipt } from "./payments";
+import { depositCard, myPayments, myReceipt, paymentCounts } from "./payments";
 
 const APP = "66666666-6666-4666-8666-666666666666";
 const QUOTE = { listing_name: "Olympia Park Rooms", room_number: "4", bed_label: "A", amount_zmw: 1350, rent_unit: "month", hold_expires_at: "2026-12-01T10:00:00Z" };
@@ -107,5 +107,16 @@ describe("myReceipt", () => {
     const { fake, supabase } = client(() => undefined);
     expect(await myReceipt(supabase, USER_ID, "SIM-1")).toBeNull();
     expect(fake.calls).toHaveLength(1);
+  });
+});
+
+describe("paymentCounts", () => {
+  it("counts each status with head requests, so the row limit never cuts a total short", async () => {
+    const { fake, supabase } = client((c) => {
+      const status = c.filters.find((f) => f.startsWith('eq:"status"'));
+      return { count: status?.includes("successful") ? 3 : status?.includes("pending") ? 1 : 0 } as { data?: unknown };
+    });
+    expect(await paymentCounts(supabase)).toEqual({ pending: 1, successful: 3, failed: 0, refunded: 0 });
+    expect(fake.calls.filter((c) => c.table === "payments")).toHaveLength(4);
   });
 });

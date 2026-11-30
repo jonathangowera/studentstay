@@ -1305,3 +1305,6 @@ fieldset.field legend { font-weight: 600; font-size: 0.875rem; margin-bottom: 0.
   body { background: #fff; }
   .card { box-shadow: none; border: 1px solid var(--line-2); }
 }
+.pay-counts { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: 0.5rem; }
+.pay-counts li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.75rem; border-radius: var(--r2); background: var(--surface-2); }
+.pay-counts b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }

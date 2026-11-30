@@ -30,6 +30,8 @@ import StudentPayments from "./(student)/student/payments/page";
 import StudentHome from "./(student)/student/page";
 import StudentReceipt from "./(student)/student/payments/[reference]/page";
 import OwnerPayments from "./(owner)/owner/payments/page";
+import AdminPayments from "./(admin)/admin/payments/page";
+import AdminHome from "./(admin)/admin/page";
 
 type AnyPage = (props: { params: Promise<Record<string, string>>; searchParams: Promise<Record<string, string>> }) => Promise<unknown>;
 
@@ -52,6 +54,8 @@ const PAGES: { name: string; role: Role; page: AnyPage; params: Record<string, s
   { name: "/student", role: "student", page: StudentHome as unknown as AnyPage, params: {} },
   { name: "/student/payments/[reference]", role: "student", page: StudentReceipt as unknown as AnyPage, params: { reference: "SIM-30901" } },
   { name: "/owner/payments", role: "owner", page: OwnerPayments as unknown as AnyPage, params: {} },
+  { name: "/admin/payments", role: "university_admin", page: AdminPayments as unknown as AnyPage, params: {} },
+  { name: "/admin", role: "university_admin", page: AdminHome as unknown as AnyPage, params: {} },
   { name: "/owner/listings/[id]", role: "owner", page: OwnerListing as unknown as AnyPage, params: { id: "77777777-7777-4777-8777-777777777777" } },
 ];
 
