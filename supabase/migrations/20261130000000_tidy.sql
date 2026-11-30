@@ -1,4 +1,4 @@
--- StudentStay tidy migration (review before applying; not applied yet)
+-- StudentStay tidy migration (applied to the live database on 30 Nov 2026)
 -- Written against the live function definitions read on 30 Nov 2026.
 
 -- 1. Shortlist: students only (was: any signed-in user with their own id).
