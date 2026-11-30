@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { ApplicationStatusPill, ScoreBars, Timeline } from "@/components/applications/ApplicationBits";
 import { WithdrawDialog } from "@/components/applications/WithdrawDialog";
+import { DepositCard } from "@/components/payments/DepositCard";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
 import { Icon } from "@/components/ui/Icon";
 import { ListingImage } from "@/components/listings/ListingImage";
@@ -25,6 +26,7 @@ import {
   type Recommendation,
   type Targets,
 } from "@/server/applications";
+import { depositCard, type DepositCardData } from "@/server/payments";
 import { requireRole } from "@/server/session";
 
 export async function generateMetadata({ params }: PageProps<"/student/applications/[reference]">): Promise<Metadata> {
@@ -58,20 +60,22 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
     withdrawable: boolean;
     recommendation: Recommendation | null;
     booking: Booking | null;
+    deposit: DepositCardData | null;
   } | null = null;
   let errorRef: string | null = null;
   try {
     app = await applicationByReference(supabase, session.userId, reference);
     if (app) {
       const a = app;
-      const [events, targets, transitions, recommendation, booking] = await Promise.all([
+      const [events, targets, transitions, recommendation, booking, deposit] = await Promise.all([
         eventsFor(supabase, a.id),
         targetsFor(supabase, [a]),
         withdrawTransitions(supabase),
         a.route === "university_allocation" ? recommendationFor(supabase, a.id) : Promise.resolve(null),
         a.status === "approved" || a.status === "accepted" ? bookingFor(supabase, a.id) : Promise.resolve(null),
+        depositCard(supabase, session.userId, a),
       ]);
-      extra = { timeline: timelineFrom(events), targets, withdrawable: canWithdraw(a.status, transitions), recommendation, booking };
+      extra = { timeline: timelineFrom(events), targets, withdrawable: canWithdraw(a.status, transitions), recommendation, booking, deposit };
     }
   } catch (err) {
     unstable_rethrow(err);
@@ -89,7 +93,7 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
   }
   if (!app || !extra) notFound();
 
-  const { timeline, targets, withdrawable, recommendation, booking } = extra;
+  const { timeline, targets, withdrawable, recommendation, booking, deposit } = extra;
   const uni = app.route === "university_allocation";
   const target = uni
     ? (app.institution_id ? targets.institutions.get(app.institution_id) : null) ?? "Your institution"
@@ -224,12 +228,16 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
             </section>
           ) : null}
 
-          {app.status === "accepted" ? (
+          {app.status === "accepted" && deposit?.paid ? (
+            <Callout tone="ok" title="The owner accepted your application">
+              Your demonstration deposit is recorded, so the bed is reserved for you.
+            </Callout>
+          ) : app.status === "accepted" ? (
             <Callout tone="ok" title="The owner accepted your application">
               {acceptedAt
                 ? `A bed is held for you for about 48 hours from ${formatDateTimeCAT(acceptedAt)}.`
                 : "A bed is held for you for about 48 hours."}{" "}
-              Deposit payment opens in a later release.
+              Pay the demonstration deposit to confirm it.
             </Callout>
           ) : null}
 
@@ -267,6 +275,7 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
         </div>
 
         <div className="stack">
+          {deposit ? <DepositCard reference={app.reference} data={deposit} /> : null}
           {uni && showRecommendation && recommendation ? (
             <>
               <section className="card" aria-labelledby="rec-h">

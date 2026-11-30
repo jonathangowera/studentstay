@@ -160,7 +160,7 @@ Code: `src/lib/allocation/engine.ts` (pure, unit tested), loader `src/server/all
 ## Demo dashboards (owner, technician, system administrator)
 Every read and write uses the signed-in person's own session. No service role.
 - `list_technicians()` (owner, university administrator, system administrator): id and full name of every technician, for assigning a repair. Read only.
-- `deposit_quote(p_app)` (the student): which bed waits for the deposit and how much it is. Read only. Not used by a screen yet.
+- `deposit_quote(p_app)` (the student): which bed waits for the deposit and how much it is. Read only. Used by the tracker deposit card and the pay page. The pay action calls it again just before paying, and the amount it returns is the only amount ever sent to `record_simulated_payment`.
 
 | Screen | Role | Reads | Writes |
 |---|---|---|---|
@@ -175,6 +175,12 @@ Every read and write uses the signed-in person's own session. No service role.
 | `/owner/tickets`, `/admin/tickets` | owner; university administrator | the listings they look after (owner: own businesses; administrator: `listing_distances.partnered` for their institution plus hostels it runs), every `maintenance_tickets` row on them, `list_technicians()` for names, `state_transitions` for `ticket` | `assign_ticket` (offered only when the table allows a move to `assigned`, technician chosen from `list_technicians()`); `set_ticket_status(..., 'escalated')` with a reason (only when the table allows it) |
 | `/system/listings` | system administrator | every listing with `partners(business_name)` and beds by state, `state_transitions` for `listing` | `moderate_listing(..., 'published')` only from `awaiting_moderation`; `moderate_listing(..., 'suspended', note)` with a reason; `submit_listing_for_moderation` ("Return to moderation") for `suspended` or `requires_review` |
 | `/system/users` | system administrator | `profiles` (name, role, institution name). Read only; no contact details | none |
+| `/student/applications/[reference]` (deposit card) | student | when Accepted or Approved: `deposit_quote`, own `payments` (purpose deposit), and for Approved the booking's `deposit_due_at` | none |
+| `/student/pay/[reference]` | student | own application, `deposit_quote`, own deposit `payments`, booking `deposit_due_at` (Approved) | `record_simulated_payment(p_app, 'deposit', <quoted amount>, 'Mobile money (simulated)' or 'Card (simulated)')` |
+| `/student/payments` | student | own `payments` (`payer_id` = the student), application references | none |
+| `/student/payments/[reference]` | student | one own payment, its booking, bed, room and listing (published listings only), application reference | none |
+| `/owner/payments` | owner | the owner's listings (as on `/owner/tickets`), `payments` (row-level security), their `bookings`, `beds`, `rooms`, `private_application_inbox` for the listing and reference, `state_transitions` for `payment` | `payments.status`, guarded with `.eq('status', <current>)`; only `successful` or `failed`, only when the table allows it |
+| `/admin` (payments card), `/admin/payments` | university administrator | head counts per status on `payments`; the latest 100 `payments` with application references (row-level security: applications of their institution) | none |
 | `/system` | system administrator | head counts per state on `profiles`, `listings`, `applications`, `maintenance_tickets`, `beds`; the latest 10 `audit_events` with names | none |
 
 Rules the screens follow:
@@ -182,6 +188,11 @@ Rules the screens follow:
 - A technician is offered only the moves `state_transitions` allows from the current status, narrowed to `in_progress`, `completed` and `escalated`, and only on a ticket assigned to them (`src/lib/transitions.ts`). Mark completed and Escalate need a note.
 - Technicians and owners cannot read other people's profiles, so the technician page says "Reported by a tenant" and the ticket timeline shows no names. A first name would need a database function (TODO in the page).
 - Bed changes an owner is offered (agreed for the demo, `src/lib/listings/beds.ts`): available to blocked_for_maintenance, blocked_for_maintenance to available, reserved to occupied, occupied to available, each only when `state_transitions` also allows it. Held and pending approval beds show "Set by an application" and offer nothing. Held, pending approval and reserved are never offered as a new state. The update has `.eq('state', <current>)`, so a bed changed in the meantime is not overwritten (`STATE_CHANGED`).
+- Payments (code: `src/lib/payments/`, `src/server/payments.ts`, `src/app/actions/payments.ts`):
+  - Every payment screen and receipt shows "Demonstration payment. No real money moves." There are no number fields. The student picks Mobile money or Card; the form sends only the application reference and the method key.
+  - The pay action runs in this order: `requireRole('student')`, the form, the student's own application, a fresh `deposit_quote` and the student's earlier deposits, the checks below, then `record_simulated_payment` with the quoted amount. Any amount in the form is ignored.
+  - `record_simulated_payment` does not refuse a second deposit or an expired hold, so the app checks first: a successful deposit already exists (`ALREADY_PAID`), no quote (`NO_QUOTE`), `hold_expires_at` has passed (`HOLD_EXPIRED`). The 72 hour `deposit_due_at` of an approved booking is shown as "Pay by" but not enforced.
+  - Owner moves come from `state_transitions` for `payment`, narrowed to `successful` (Mark received) and `failed` (Mark failed), and only on a payment whose booking or private application is on the owner's own listing. Mark failed needs a reason. There is no column for it yet, so the reason goes to the server log under a reference code (TODO: add `payments.status_reason`).
 - Counts use `count: 'exact', head: true` requests, so the 1,000-row page limit never cuts a total short.
 
 ## Error codes
@@ -233,6 +244,15 @@ App-level checks (not raised by the database, mapped in `src/lib/errors.ts`):
 | `INVALID_TRANSITION` (system listing moderation) | Publish on anything but `awaiting_moderation`, or a move the table does not allow | That change is not possible from the listing's current state. Refresh the page to see the latest state. |
 | `NOTE_REQUIRED` (suspend) | Suspend without a reason (checked in the form and by `moderate_listing`) | Give a reason. The owner sees it. |
 | `NOT_A_TECHNICIAN` (checked before the call) | The chosen person is not in `list_technicians()` | Choose a technician from the list. |
+| `ALREADY_PAID` (student, checked before the call) | A successful deposit already exists for this application | This deposit is already paid. Your receipt is in Payments. |
+| `HOLD_EXPIRED` (student, checked before the call) | The quote's `hold_expires_at` has passed | The time to pay has passed, so the bed is no longer held for you. Nothing was paid. |
+| `NO_QUOTE` (student, checked before the call) | `deposit_quote` returns nothing: not Accepted or Approved, or no held or reserved bed | There is no deposit to pay on this application. |
+| `NOT_ALLOWED` or `42501` from `record_simulated_payment` | Not the student's own application | You can only pay for your own applications. |
+| `BED_UNAVAILABLE` from `record_simulated_payment` | The held bed was taken while paying; nothing was saved | That bed is no longer free. Nothing was paid. |
+| `PAYMENT_NOT_FOUND` (owner) | The owner cannot read that payment, or the reference does not match | We could not find that payment. |
+| `NOT_ALLOWED` (owner payment, checked before the call) | The payment is not on one of the owner's listings | You can only update payments on your own properties. |
+| `INVALID_TRANSITION` (owner payment, checked before the call) | `state_transitions` has no such move from the payment's status, or the trigger refused it | That change is not possible from the payment's current status. Refresh the page to see the latest status. |
+| `STATE_CHANGED` (owner payment) | The payment's status changed between reading and saving; nothing was updated | This payment changed while you were looking. Refresh the page and try again. |
 | `REOPEN_WINDOW_PASSED` (student, checked before the call) | More than 7 days since completion, or `state_transitions` has no `completed` to `reopened` | This request can no longer be reopened. Please report a new one. |
 
 Owner decision messages (`src/lib/owner/messages.ts`): `BED_UNAVAILABLE` "That bed is no longer free. Nothing was saved. Choose another bed.", `BED_REQUIRED` "Choose the bed to hold.", `NOTE_REQUIRED` "Give a reason. The student sees it.", `NOT_ALLOWED` "You can only decide applications sent to your own properties." On success: "A bed is held for 48 hours. The student must now pay the demonstration deposit to confirm it."
@@ -262,4 +282,7 @@ Session expiry is not enforced yet. The PRD default (OD-04: 30 minutes for staff
 - Notification links written by the database use `/applications/<reference>`. The app redirects them to `/student/applications/<reference>` (only for references like `APP-2026-0412`).
 - `submit_application` reads institution and student number from the student's profile, not the application. The apply wizard saves them to the profile first, which resets the profile's confirmation (`student_number_matched`).
 - Owners cannot read `moderation_note` on `listings`. S2 will add a view limited to listings the person manages.
+- `record_simulated_payment` always writes `successful`, so nothing creates a `pending` payment yet and the owner's Mark received and Mark failed do not appear on demo data. They are built and tested for when pending payments exist.
+- Two Pay presses sent at the same moment could both pass the app's "already paid" check and record two deposits. The button is disabled while it submits. A database guard (for example a unique index on one successful deposit per application) needs a migration.
+- `payments` has no reason column for Mark failed (see the payment rules above).
 - The `shortlist` table does not restrict inserts to students at database level. The screens hide the heart for owners. A later migration will restrict it.

@@ -6,11 +6,14 @@ import { RunAllButton, RunMatchingButton } from "@/components/allocation/RunMatc
 import { flag } from "@/components/shell/Home";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { PaymentStatusPill } from "@/components/payments/PaymentBits";
 import { Icon } from "@/components/ui/Icon";
 import { reportError } from "@/lib/errors";
 import { formatDateTimeCAT } from "@/lib/format";
+import { DEMO_NOTICE, PAYMENT_STATUS, PAYMENT_STATUSES } from "@/lib/payments/labels";
 import { createClient } from "@/lib/supabase/server";
 import { institutionApplications, institutionName, queueCounts, type AdminApplication, type QueueCounts } from "@/server/admin";
+import { paymentCounts, type PaymentCounts } from "@/server/payments";
 import { requireRole } from "@/server/session";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -20,19 +23,20 @@ export default async function AdminOverview(props: PageProps<"/admin">) {
   const params = await props.searchParams;
   const instId = session.profile.institution_id;
 
-  let data: { inst: { name: string; code: string } | null; counts: QueueCounts; queue: AdminApplication[] } | null = null;
+  let data: { inst: { name: string; code: string } | null; counts: QueueCounts; queue: AdminApplication[]; payments: PaymentCounts } | null = null;
   let errorRef: string | null = null;
   if (instId) {
     try {
       const supabase = await createClient();
-      const [inst, counts, submitted, waiting] = await Promise.all([
+      const [inst, counts, submitted, waiting, payments] = await Promise.all([
         institutionName(supabase, instId),
         queueCounts(supabase, instId),
         institutionApplications(supabase, instId, { status: "submitted", route: "university_allocation", limit: 10 }),
         institutionApplications(supabase, instId, { status: "pending_approval", route: "university_allocation", limit: 10 }),
+        paymentCounts(supabase),
       ]);
       const byOldest = (a: AdminApplication, b: AdminApplication) => (a.submitted_at ?? a.created_at).localeCompare(b.submitted_at ?? b.created_at);
-      data = { inst, counts, queue: [...waiting.sort(byOldest), ...submitted.sort(byOldest)] };
+      data = { inst, counts, queue: [...waiting.sort(byOldest), ...submitted.sort(byOldest)], payments };
     } catch (err) {
       unstable_rethrow(err);
       errorRef = reportError("load admin overview", err).reference;
@@ -167,6 +171,32 @@ export default async function AdminOverview(props: PageProps<"/admin">) {
               </div>
             </section>
           </div>
+
+          <section className="card" aria-labelledby="apay-h">
+            <div className="card-h">
+              <div>
+                <h2 id="apay-h">Payments</h2>
+                <p className="sub">Payments on applications to your institution, by status. Read only.</p>
+              </div>
+              <Link className="btn ghost sm" href="/admin/payments">
+                See all<span className="sr-only"> payments</span>
+              </Link>
+            </div>
+            <div className="card-b stack">
+              <ul className="pay-counts">
+                {PAYMENT_STATUSES.map((s) => (
+                  <li key={s}>
+                    <PaymentStatusPill status={s} />
+                    <b>
+                      {data.payments[s]}
+                      <span className="sr-only"> {PAYMENT_STATUS[s].label.toLowerCase()}</span>
+                    </b>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">{DEMO_NOTICE}</p>
+            </div>
+          </section>
         </>
       ) : null}
     </div>
