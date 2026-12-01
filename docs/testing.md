@@ -1,0 +1,58 @@
+# Testing StudentStay
+
+There are two kinds of tests.
+
+| Kind | Tool | Where | Command |
+|---|---|---|---|
+| Unit and page tests, no browser, no database | Vitest | `src/**/*.test.ts` | `npm test` |
+| End-to-end tests in a real browser against a running app and the live Supabase data | Playwright and axe | `e2e/` | `npm run e2e` |
+
+On this Windows machine, run `npm test` from PowerShell after `Set-Location "C:\Users\ACER\Documents\studentstay"` (upper-case C). From a lower-case `c:\` path every Vitest suite fails with "Cannot read properties of undefined (reading 'config')".
+
+## End-to-end tests
+
+### 1. Set the environment variables
+Copy `.env.e2e.example` to `.env.e2e` and fill it in. `.env.e2e` is git-ignored. Never commit it, never paste the password into a file that is committed, a chat or a pull request. You can also set the variables in your shell; a shell value wins over the file.
+
+| Variable | Needed | Meaning |
+|---|---|---|
+| `E2E_PASSWORD` | Yes | The one password shared by the five demo accounts. The project owner sets it in Supabase. Without it every end-to-end test is skipped with the message "E2E_PASSWORD is not set". |
+| `E2E_BASE_URL` | No | Where the app runs. Default `http://localhost:3000`. For a localhost address, Playwright starts `npm run dev` itself, or reuses one that is already running. |
+| `E2E_ALLOW_WRITES` | No | Leave empty. `1` lets the writes project change data (see below). |
+| `E2E_STUDENT_EMAIL`, `E2E_OWNER_EMAIL`, `E2E_ADMIN_EMAIL`, `E2E_TECHNICIAN_EMAIL`, `E2E_SYSTEM_EMAIL` | No | Defaults: `natasha.mwale@example.com`, `rachael.musongo@example.com`, `johnson.kawemba@example.com`, `joseph.sakala@example.com`, `platform.admin@example.com`. |
+
+PowerShell, for this window only, without the password showing on screen or in the command history:
+```powershell
+$env:E2E_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host -AsSecureString 'Demo password')).Password
+```
+
+The first time, install the browser: `npx playwright install chromium`.
+
+### 2. Run
+| Script | What it runs | Changes data? |
+|---|---|---|
+| `npm run e2e` | The `setup` step, then every read-only test in the `desktop` (1440px) and `mobile` (360px) projects | No |
+| `npm run e2e:ui` | The same tests in Playwright's interactive window | No |
+| `npm run e2e:writes` | The `setup` step, then the `writes` project, one test at a time. Its tests skip themselves unless `E2E_ALLOW_WRITES=1` | **Yes, when `E2E_ALLOW_WRITES=1`** |
+
+Results: the list in the terminal, and an HTML report in `playwright-report/` (`npx playwright show-report`). Traces and screenshots of failed tests go to `test-results/`. Both folders are git-ignored.
+
+### 3. What the projects do
+- `setup` (`e2e/auth.setup.ts`): signs in each of the five roles once through the real sign-in form and saves the session in `e2e/.auth/<role>.json` (git-ignored). Those files hold live session cookies: do not share them.
+- `desktop` and `mobile` run the same read-only tests at two widths. They only open pages, tick filters, and open and close dialogs. They never confirm anything.
+  - Smoke (`public.spec.ts`, `student.spec.ts`, `owner.spec.ts`, `admin.spec.ts`, `technician.spec.ts`, `system.spec.ts`): each page loads with no error page, no "We could not load" notice, no not-found page and a visible h1. The public tests also check the type and budget filters, and that Riverside Hall is listed under a monthly budget of one fifth of its cheapest term price (and not under K1 less).
+  - Access (`access.spec.ts`): signed out, every protected page goes to sign in with the page in `next`. Each role lands on `/no-access` or sign in for the other roles' home pages.
+  - Accessibility (`a11y.spec.ts`): axe with the WCAG 2.0 and 2.1 A and AA tags on every smoke-test page, at both widths. It fails on a serious or critical violation and lists the rule and the elements. Each page must have exactly one h1. At 360px the page must not scroll sideways.
+  - Dialogs (`dialogs.spec.ts`): Withdraw (tracker for APP-2026-0412), Pay (`/student/pay/APP-2026-0412`) and Assign (`/owner/tickets`). Each opens with Enter on its focused button, focus moves inside, Escape closes it and focus returns to the button. When a button is not on the page for the current data (for example, APP-2026-0412 has nothing to pay), the test is skipped and says why.
+- `writes` (`*.writes.spec.ts`), only with `E2E_ALLOW_WRITES=1`. Every test title starts with "CHANGES LIVE DATA" and says what it changes.
+  - `flow.writes.spec.ts`: Johnson approves APP-2026-0412, Natasha pays the simulated deposit by Card, the receipt shows, and a second attempt shows "This deposit is already paid". It first checks that APP-2026-0412 is still waiting for approval, and skips with a message if not.
+
+### Warning: the writes project changes the live demo data
+There is one Supabase project, and the end-to-end tests use it. `npm run e2e:writes` with `E2E_ALLOW_WRITES=1` really approves APP-2026-0412, creates a booking and records a simulated deposit payment. The app cannot undo this. Putting the demo data back needs SQL by the project owner. Run it only when the team agrees, and tell the team afterwards. Never set `E2E_ALLOW_WRITES=1` in `.env.e2e` for everyday use.
+
+Payments stay simulated: no real money moves, and no card or mobile-money number is ever typed.
+
+### Reading a failure
+- Sign-in fails in `setup`: check `E2E_PASSWORD`, and that the accounts have a password set.
+- axe: the message names the rule (for example `color-contrast`), the impact and the CSS selectors of the elements. Look the rule up at https://dequeuniversity.com/rules/axe/.
+- A smoke test that says "redirected to /sign-in": the saved session expired. Run again, and `setup` signs in afresh.
