@@ -27,6 +27,7 @@ export const MESSAGES: Record<string, string> = {
   REOPEN_WINDOW_PASSED: "This request can no longer be reopened. Please report a new one.",
   NOT_A_TECHNICIAN: "Choose a technician.",
   ALREADY_SENT: "This announcement has already been sent.",
+  ALREADY_PAID: "This deposit is already paid.",
   BED_NOT_FOUND: GENERIC,
   RUN_NOT_FOUND: GENERIC,
   TICKET_NOT_FOUND: GENERIC,
@@ -79,6 +80,8 @@ const CONSTRAINT_CODES: Record<string, string> = {
   profiles_student_number_uq: "STUDENT_NUMBER_TAKEN",
   // unique index: one open application per student and listing (FR4.7)
   applications_one_open_per_listing: "DUPLICATE_APPLICATION",
+  // unique index: one successful deposit per application (a second Pay at the same moment)
+  payments_one_successful_deposit: "ALREADY_PAID",
 };
 
 /** "CODE: detail", or a message that is only "CODE" (some functions raise a bare code). */

@@ -14,7 +14,7 @@ import { ownerBedMoves } from "@/lib/listings/beds";
 import { LISTING_TYPE_LABEL, moderationBadge, verificationBadge } from "@/lib/listings/labels";
 import type { TransitionRow } from "@/lib/transitions";
 import { createClient } from "@/lib/supabase/server";
-import { ownerBusinesses, ownerListingDetail, type OwnerListingDetail } from "@/server/owner";
+import { NOTE_STATES, ownerBusinesses, ownerListingDetail, ownerModerationNote, type OwnerListingDetail } from "@/server/owner";
 import { transitionsFor } from "@/server/tickets";
 import { requireRole } from "@/server/session";
 
@@ -46,6 +46,18 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
     errorRef = reportError("load owner listing", err).reference;
   }
   if (!errorRef && !listing) notFound();
+
+  // The moderator's note, only for the owner's own listing (found above) when it is Suspended or Requires review.
+  // A failure here leaves the rest of the page working.
+  let note: { text: string | null; errorRef: string | null } | null = null;
+  if (listing && NOTE_STATES.includes(listing.moderation)) {
+    try {
+      note = { text: await ownerModerationNote(supabase, listing.id), errorRef: null };
+    } catch (err) {
+      unstable_rethrow(err);
+      note = { text: null, errorRef: reportError("load moderation note", err).reference };
+    }
+  }
 
   const rooms: BoardRoom[] = listing
     ? listing.rooms.map((r) => ({
@@ -88,6 +100,15 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
               <StatusPill {...verificationBadge(listing.verification)} />
             </div>
           </div>
+          {note ? (
+            note.errorRef ? (
+              <ErrorNotice message="We could not load the moderator's note just now. Please try again." reference={note.errorRef} />
+            ) : (
+              <Callout tone={listing.moderation === "suspended" ? "warn" : "bad"} title={`Note from the moderator (${moderationBadge(listing.moderation).label})`}>
+                {note.text ?? "The moderator did not add a note."}
+              </Callout>
+            )
+          ) : null}
           <section className="card" aria-labelledby="sum-h">
             <div className="card-h">
               <div>

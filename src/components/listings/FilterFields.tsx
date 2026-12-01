@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { TERM_MONTHS } from "@/lib/allocation/constants";
 import type { ListingFilters } from "@/lib/listings/filters";
 import {
   FACILITIES,
@@ -48,7 +49,7 @@ export function FilterFields({ f, institutions }: { f: ListingFilters; instituti
             </div>
           </div>
           <p id="budget-note" className="hint">
-            Hostels are priced per term.
+            Hostels are priced per term. We divide a term price by {TERM_MONTHS} to compare it with your monthly budget.
           </p>
         </fieldset>
 

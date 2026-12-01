@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { isApplicationReference } from "@/lib/applications/rules";
-import { makeReference, reportError } from "@/lib/errors";
+import { reportError } from "@/lib/errors";
 import { PAYMENT_METHODS } from "@/lib/payments/labels";
 import { ownerPaymentMessage, payMessage } from "@/lib/payments/messages";
 import { OWNER_MOVE, checkDepositPayable, ownerPaymentMoves, parseOwnerPaymentMove, parsePayForm } from "@/lib/payments/rules";
@@ -28,6 +28,8 @@ const fail = (code: string): PaymentState => ({ status: "error", code, message: 
  * A student pays the demonstration deposit. Steps, in order:
  * the role, the form (reference and method only), the student's own application, a fresh deposit_quote and
  * the deposits already made, then record_simulated_payment with the QUOTED amount. Any amount in the form is ignored.
+ * The database also refuses a second deposit (ALREADY_PAID, or the payments_one_successful_deposit index when two
+ * presses race); src/lib/errors.ts maps both to ALREADY_PAID, so the student sees the same message as the app check.
  */
 export async function payDepositAction(_prev: PaymentState, form: FormData): Promise<PaymentState> {
   const ref = form.get("reference");
@@ -77,8 +79,9 @@ const ownerFail = (code: string): PaymentState => ({ status: "error", code, mess
 /**
  * An owner marks a payment on their own property as received or failed. Steps, in order:
  * the role, the form (failed needs a reason), the payment and whether it is on the owner's property, the moves
- * state_transitions allows from its current status, then an update guarded on that status, so a payment changed
- * in the meantime is not overwritten (STATE_CHANGED). The status trigger and the audit log run in the database.
+ * state_transitions allows from its current status, then ONE update of the status and payments.status_reason, guarded
+ * on the current status, so a payment changed in the meantime is not overwritten (STATE_CHANGED).
+ * Mark failed saves the reason; Mark received clears any earlier one. The status trigger and the audit log run in the database.
  */
 export async function markPaymentAction(_prev: PaymentState, form: FormData): Promise<PaymentState> {
   const session = await requireRole("owner", "/owner/payments");
@@ -99,7 +102,7 @@ export async function markPaymentAction(_prev: PaymentState, form: FormData): Pr
 
     const { data, error } = await supabase
       .from("payments")
-      .update({ status: input.to })
+      .update({ status: input.to, status_reason: input.to === "failed" ? input.reason : null })
       .eq("id", payment.id)
       .eq("status", payment.status)
       .select("id");
@@ -110,13 +113,7 @@ export async function markPaymentAction(_prev: PaymentState, form: FormData): Pr
     if (!data?.length) return ownerFail("STATE_CHANGED");
 
     revalidatePath("/owner/payments");
-    if (input.to === "failed") {
-      // TODO: a later migration adds payments.status_reason; store the reason there instead of only in the server log.
-      const logRef = makeReference();
-      console.info(`[${logRef}] payment ${payment.reference} marked failed by an owner. Reason: ${input.reason}`);
-      return { status: "success", message: `${payment.reference} is marked as failed. The reason is logged under ${logRef}.` };
-    }
-    return { status: "success", message: `${payment.reference}: ${OWNER_MOVE.successful.done}` };
+    return { status: "success", message: `${payment.reference}: ${OWNER_MOVE[input.to].done}` };
   } catch (err) {
     unstable_rethrow(err);
     const f = reportError("mark payment", err);

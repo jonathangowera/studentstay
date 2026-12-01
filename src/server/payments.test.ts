@@ -4,7 +4,7 @@ import type { Client } from "@/server/applications";
 
 vi.mock("server-only", () => ({}));
 
-import { depositCard, myPayments, myReceipt, paymentCounts } from "./payments";
+import { depositCard, myPayments, myReceipt, ownerPayments, paymentCounts } from "./payments";
 
 const APP = "66666666-6666-4666-8666-666666666666";
 const QUOTE = { listing_name: "Olympia Park Rooms", room_number: "4", bed_label: "A", amount_zmw: 1350, rent_unit: "month", hold_expires_at: "2026-12-01T10:00:00Z" };
@@ -118,5 +118,32 @@ describe("paymentCounts", () => {
     });
     expect(await paymentCounts(supabase)).toEqual({ pending: 1, successful: 3, failed: 0, refunded: 0 });
     expect(fake.calls.filter((c) => c.table === "payments")).toHaveLength(4);
+  });
+});
+
+describe("ownerPayments", () => {
+  const LISTING = "77777777-7777-4777-8777-777777777777";
+  const ROOM = "14141414-1414-4414-8414-141414141414";
+  const BED = "13131313-1313-4313-8313-131313131313";
+  const BOOKING = "12121212-1212-4212-8212-121212121212";
+  const ROW = { id: "p-1", reference: "SIM-30905", application_id: APP, booking_id: BOOKING, purpose: "deposit", amount_zmw: "1350", status: "failed", method: "Card (simulated)", created_at: "2026-11-30T08:00:00Z", status_reason: "Not received by the owner" };
+
+  it("reads the saved reason by name and returns it with the payment", async () => {
+    const { fake, supabase } = client((c) => {
+      if (c.table === "partners") return { data: [{ id: "p-1" }] };
+      if (c.table === "listings") return { data: [{ id: LISTING, name: "Olympia Park Rooms" }] };
+      if (c.table === "payments") return { data: [ROW] };
+      if (c.table === "bookings") return { data: [{ id: BOOKING, bed_id: BED }] };
+      if (c.table === "private_application_inbox") return { data: [] };
+      if (c.table === "beds") return { data: [{ id: BED, label: "A", room_id: ROOM }] };
+      if (c.table === "rooms") return { data: [{ id: ROOM, room_number: "4", listing_id: LISTING }] };
+      return undefined;
+    });
+    const rows = await ownerPayments(supabase, USER_ID);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ reference: "SIM-30905", status: "failed", status_reason: "Not received by the owner", amount_zmw: 1350 });
+    const columns = fake.calls.find((c) => c.table === "payments")?.columns ?? "";
+    expect(columns).not.toContain("*");
+    expect(columns.split(", ")).toContain("status_reason");
   });
 });

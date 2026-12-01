@@ -109,6 +109,29 @@ describe("payDepositAction", () => {
     expect(out.errorRef).toMatch(/^REF-/);
   });
 
+  it.each([
+    ["ALREADY_PAID raised by record_simulated_payment", { message: "ALREADY_PAID", code: "P0001" }],
+    [
+      "a unique violation on the one-successful-deposit index",
+      { message: 'duplicate key value violates unique constraint "payments_one_successful_deposit"', code: "23505", details: "Key (application_id)=(...) already exists." },
+    ],
+  ])("maps %s to the already paid message", async (_name, error) => {
+    // The app-level check passes (no deposit seen yet), and the database refuses the second deposit.
+    const fake = signIn("student", { record: { error } });
+    const out = await payDepositAction(idle, pay());
+    expect(fake.calls.find((c) => c.table === "payments")).toBeDefined();
+    expect(out.code).toBe("ALREADY_PAID");
+    expect(out.message).toBe("This deposit is already paid. Your receipt is in Payments.");
+    expect(out.errorRef).toMatch(/^REF-/);
+  });
+
+  it("keeps the general message for a unique violation on anything else", async () => {
+    signIn("student", { record: { error: { message: 'duplicate key value violates unique constraint "bookings_pkey"', code: "23505" } } });
+    const out = await payDepositAction(idle, pay());
+    expect(out.code).toBe("23505");
+    expect(out.message).not.toMatch(/already paid/);
+  });
+
   it("maps NOT_ALLOWED from the database", async () => {
     signIn("student", { record: { error: { message: "NOT_ALLOWED", code: "42501" } } });
     const out = await payDepositAction(idle, pay());
@@ -168,7 +191,8 @@ describe("markPaymentAction", () => {
     const fake = owner("owner");
     const out = await markPaymentAction(idle, mark("successful"));
     expect(out).toEqual({ status: "success", message: "SIM-30905: Marked as received." });
-    expect(update(fake)?.payload).toEqual({ status: "successful" });
+    // Mark received clears any earlier reason, in the same update.
+    expect(update(fake)?.payload).toEqual({ status: "successful", status_reason: null });
     expect(update(fake)?.filters).toEqual([`eq:"id","${PAY_ID}"`, `eq:"status","pending"`]);
   });
 
@@ -179,14 +203,31 @@ describe("markPaymentAction", () => {
     expect(fake.dataCalls()).toEqual([]);
   });
 
-  it("marks failed with a reason and logs it under a reference code", async () => {
+  it("saves the reason with the status in one update, guarded on the current status", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const fake = owner("owner");
     const out = await markPaymentAction(idle, mark("failed", "Not received by the owner"));
-    expect(out.status).toBe("success");
-    expect(out.message).toMatch(/^SIM-30905 is marked as failed\. The reason is logged under REF-[A-Z2-9]{6}\.$/);
-    expect(update(fake)?.payload).toEqual({ status: "failed" });
-    expect(info.mock.calls[0][0]).toMatch(/^\[REF-[A-Z2-9]{6}\] payment SIM-30905 marked failed by an owner\. Reason: Not received by the owner$/);
+    expect(out).toEqual({ status: "success", message: "SIM-30905: Marked as failed." });
+    const updates = fake.calls.filter((c) => c.table === "payments" && c.op === "update");
+    expect(updates).toHaveLength(1);
+    expect(updates[0].payload).toEqual({ status: "failed", status_reason: "Not received by the owner" });
+    expect(updates[0].filters).toEqual([`eq:"id","${PAY_ID}"`, `eq:"status","pending"`]);
+    // The reason is stored, not written to the server log.
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it("does not save a reason when the payment changed in the meantime", async () => {
+    const fake = owner("owner", { updated: { data: [] } });
+    const out = await markPaymentAction(idle, mark("failed", "Late"));
+    expect(out.code).toBe("STATE_CHANGED");
+    expect(update(fake)?.filters).toContain(`eq:"status","pending"`);
+  });
+
+  it("refuses a reason that is too long, before any data is read", async () => {
+    const fake = owner("owner");
+    const out = await markPaymentAction(idle, mark("failed", "x".repeat(501)));
+    expect(out.fieldErrors?.reason).toMatch(/500 characters or fewer/);
+    expect(fake.dataCalls()).toEqual([]);
   });
 
   it("refuses a move the table does not allow from the current status", async () => {

@@ -146,7 +146,12 @@ async function placeOfBooking(supabase: Client, bookingId: string | null): Promi
 
 // ---------------------------------------------------------------- owner
 
+/** The owner's list also shows why a payment was marked failed. */
+export const OWNER_PAYMENT_COLUMNS = `${PAYMENT_COLUMNS}, status_reason` as const;
+
 export type OwnerPayment = Payment & {
+  /** Set by Mark failed; cleared by Mark received. */
+  status_reason: string | null;
   listingId: string | null;
   listingName: string | null;
   roomNumber: string | null;
@@ -199,9 +204,9 @@ async function placeOfPayments(supabase: Client, rows: readonly Payment[]) {
 export async function ownerPayments(supabase: Client, ownerId: string): Promise<OwnerPayment[]> {
   const scope = await managedListings(supabase, { role: "owner", userId: ownerId, institutionId: null });
   if (!scope.length) return [];
-  const { data, error } = await supabase.from("payments").select(PAYMENT_COLUMNS).order("created_at", { ascending: false }).limit(300);
+  const { data, error } = await supabase.from("payments").select(OWNER_PAYMENT_COLUMNS).order("created_at", { ascending: false }).limit(300);
   if (error) throw error;
-  const rows = (data ?? []).map(toPayment);
+  const rows = (data ?? []).map((r) => ({ ...toPayment(r), status_reason: r.status_reason }));
   const placeOf = await placeOfPayments(supabase, rows);
   const names = new Map(scope.map((l) => [l.id, l.name]));
   return rows
@@ -221,10 +226,10 @@ export async function ownerPaymentById(
   ownerId: string,
   paymentId: string,
 ): Promise<{ payment: OwnerPayment; inScope: boolean } | null> {
-  const { data, error } = await supabase.from("payments").select(PAYMENT_COLUMNS).eq("id", paymentId).maybeSingle();
+  const { data, error } = await supabase.from("payments").select(OWNER_PAYMENT_COLUMNS).eq("id", paymentId).maybeSingle();
   if (error) throw error;
   if (!data) return null;
-  const p = toPayment(data);
+  const p = { ...toPayment(data), status_reason: data.status_reason };
   const [scope, placeOf] = await Promise.all([
     managedListings(supabase, { role: "owner", userId: ownerId, institutionId: null }),
     placeOfPayments(supabase, [p]),

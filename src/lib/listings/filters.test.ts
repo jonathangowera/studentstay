@@ -12,8 +12,11 @@ import {
   parseListingFilters,
   roomMatchFor,
   roomQueryPlan,
+  RENT_UNITS,
+  budgetInUnit,
   type FilterOp,
 } from "./filters";
+import { TERM_MONTHS } from "@/lib/allocation/constants";
 
 const parse = (qs: string) => parseListingFilters(new URLSearchParams(qs));
 
@@ -129,8 +132,21 @@ describe("listingQueryPlan", () => {
     expect(plan.filters).toEqual([
       { op: "notNull", column: "distances->UNZA" },
       { op: "eq", column: "area", value: "Kalingalinga" },
-      { op: "lte", column: "price_from", value: 2000 },
-      { op: "gte", column: "price_to", value: 500 },
+      {
+        op: "anyOf",
+        groups: [
+          [
+            { op: "eq", column: "rent_unit", value: "month" },
+            { op: "lte", column: "price_from", value: 2000 },
+            { op: "gte", column: "price_to", value: 500 },
+          ],
+          [
+            { op: "eq", column: "rent_unit", value: "term" },
+            { op: "lte", column: "price_from", value: 2000 * TERM_MONTHS },
+            { op: "gte", column: "price_to", value: 500 * TERM_MONTHS },
+          ],
+        ],
+      },
       { op: "in", column: "type", value: ["private_rental"] },
       { op: "in", column: "gender", value: ["female_only"] },
       { op: "contains", column: "facilities", value: ["wifi", "guard"] },
@@ -197,14 +213,28 @@ describe("listingQueryPlan", () => {
 
 // ---------------------------------------------------------------- room type and budget together
 
-type FakeRoom = { listing_id: string; room_type: string; price_zmw: number; beds: { state: string }[] };
-type FakeCard = { id: string; room_types: string[]; free_room_types: string[]; price_from: number; price_to: number; beds_available: number };
+type FakeRoom = { listing_id: string; room_type: string; price_zmw: number; listings?: { rent_unit: string }; beds: { state: string }[] };
+type FakeCard = {
+  id: string;
+  room_types: string[];
+  free_room_types: string[];
+  price_from: number;
+  price_to: number;
+  beds_available: number;
+  rent_unit?: string;
+};
 
-/** A tiny stand-in for PostgREST: does a row pass every filter in a plan? */
+/** A tiny stand-in for PostgREST: does a row pass every filter in a plan? Rows without a rent unit are per month. */
 function passes(row: Record<string, unknown>, ops: FilterOp[]): boolean {
   return ops.every((f) => {
+    if (f.op === "anyOf") return f.groups.some((g) => passes(row, g));
     if (f.column === "beds.state" && f.op === "eq") return (row.beds as { state: string }[]).some((b) => b.state === f.value);
-    const v = row[f.column];
+    const v =
+      f.column === "listings.rent_unit"
+        ? ((row.listings as { rent_unit?: string } | undefined)?.rent_unit ?? "month")
+        : f.column === "rent_unit"
+          ? (row.rent_unit ?? "month")
+          : row[f.column];
     switch (f.op) {
       case "eq":
         return v === f.value;
@@ -230,7 +260,10 @@ function passes(row: Record<string, unknown>, ops: FilterOp[]): boolean {
 function search(qs: string, rooms: FakeRoom[], cards: FakeCard[]): string[] {
   const f = parse(qs);
   const match = roomMatchFor(f);
-  const roomListingIds = match ? rooms.filter((r) => passes(r, roomQueryPlan(match))).map((r) => r.listing_id) : undefined;
+  // One rooms query per rent unit, as the server runs them.
+  const roomListingIds = match
+    ? RENT_UNITS.flatMap((u) => rooms.filter((r) => passes(r, roomQueryPlan(match, u)))).map((r) => r.listing_id)
+    : undefined;
   const plan = listingQueryPlan(f, { roomListingIds });
   return cards.filter((c) => passes(c, plan.filters)).map((c) => c.id);
 }
@@ -281,9 +314,16 @@ describe("room type and budget together", () => {
   it("builds the rooms filters and replaces the listing budget and room type filters with the ids", () => {
     const f = parse("room=double&max=1500&free=1");
     const match = roomMatchFor(f);
-    expect(match && roomQueryPlan(match)).toEqual([
+    expect(match && roomQueryPlan(match, "month")).toEqual([
       { op: "in", column: "room_type", value: ["double"] },
+      { op: "eq", column: "listings.rent_unit", value: "month" },
       { op: "lte", column: "price_zmw", value: 1500 },
+      { op: "eq", column: "beds.state", value: "available" },
+    ]);
+    expect(match && roomQueryPlan(match, "term")).toEqual([
+      { op: "in", column: "room_type", value: ["double"] },
+      { op: "eq", column: "listings.rent_unit", value: "term" },
+      { op: "lte", column: "price_zmw", value: 1500 * TERM_MONTHS },
       { op: "eq", column: "beds.state", value: "available" },
     ]);
     expect(listingQueryPlan(f, { roomListingIds: ["a", "b", "a"] }).filters).toEqual([
@@ -315,5 +355,88 @@ describe("canonicalListingsUrl", () => {
     expect(canon("room=double&max=1500")).toBe("/listings?max=1500&room=double");
     expect(canon("sort=best&page=1")).toBe("/listings");
     expect(canon("room=castle")).toBe("/listings");
+  });
+});
+
+// ---------------------------------------------------------------- hostel prices per term
+
+describe("hostel prices are compared per month", () => {
+  // A budget of K1,500 a month is K7,500 a term (TERM_MONTHS = 5).
+  const BUDGET = 1500;
+  const AT = BUDGET * TERM_MONTHS; // exactly K1,500 a month
+  const card = (id: string, price: number, rent_unit = "term"): FakeCard => ({
+    id,
+    room_types: ["double"],
+    free_room_types: ["double"],
+    price_from: price,
+    price_to: price,
+    beds_available: 1,
+    rent_unit,
+  });
+  const room = (listing_id: string, price: number, rent_unit = "term"): FakeRoom => ({
+    listing_id,
+    room_type: "double",
+    price_zmw: price,
+    listings: { rent_unit },
+    beds: [{ state: "available" }],
+  });
+
+  it("uses five months a term, from the allocation constants", () => {
+    expect(TERM_MONTHS).toBe(5);
+    expect(budgetInUnit(BUDGET, "term")).toBe(7500);
+    expect(budgetInUnit(BUDGET, "month")).toBe(1500);
+  });
+
+  describe("maximum budget", () => {
+    const cards = [
+      card("at", AT),
+      card("one-over", (BUDGET + 1) * TERM_MONTHS), // K1,501 a month
+      card("one-under", (BUDGET - 1) * TERM_MONTHS), // K1,499 a month
+      card("a-fifth-over", AT + 1), // K1,500.20 a month
+    ];
+    const rooms = cards.map((c) => room(c.id, c.price_from));
+
+    it("keeps a hostel exactly at the budget and one kwacha under, and drops one kwacha over", () => {
+      expect(search(`max=${BUDGET}`, [], cards)).toEqual(["at", "one-under"]);
+    });
+
+    it("applies the same rule when a room type is chosen too", () => {
+      expect(search(`room=double&max=${BUDGET}`, rooms, cards)).toEqual(["at", "one-under"]);
+    });
+
+    it("would have dropped every hostel before, when term prices were compared as stored", () => {
+      const asStored: FilterOp[] = [{ op: "lte", column: "price_from", value: BUDGET }];
+      expect(cards.filter((c) => passes(c, asStored))).toEqual([]);
+    });
+  });
+
+  describe("minimum budget", () => {
+    const cards = [card("at", AT), card("one-over", (BUDGET + 1) * TERM_MONTHS), card("one-under", (BUDGET - 1) * TERM_MONTHS)];
+    const rooms = cards.map((c) => room(c.id, c.price_from));
+
+    it("keeps a hostel exactly at the minimum and one kwacha over, and drops one kwacha under", () => {
+      expect(search(`min=${BUDGET}`, [], cards)).toEqual(["at", "one-over"]);
+      expect(search(`room=double&min=${BUDGET}`, rooms, cards)).toEqual(["at", "one-over"]);
+    });
+  });
+
+  describe("monthly listings are unchanged", () => {
+    const cards = [card("at", BUDGET, "month"), card("one-over", BUDGET + 1, "month"), card("one-under", BUDGET - 1, "month")];
+    const rooms = cards.map((c) => room(c.id, c.price_from, "month"));
+
+    it("compares month prices as stored", () => {
+      expect(search(`max=${BUDGET}`, [], cards)).toEqual(["at", "one-under"]);
+      expect(search(`min=${BUDGET}`, [], cards)).toEqual(["at", "one-over"]);
+      expect(search(`room=double&max=${BUDGET}`, rooms, cards)).toEqual(["at", "one-under"]);
+    });
+
+    it("does not treat a month price as a term price", () => {
+      // K7,500 a month is far over a K1,500 budget, even though K7,500 a term would fit.
+      expect(search(`max=${BUDGET}`, [], [card("month-7500", AT, "month"), card("term-7500", AT)])).toEqual(["term-7500"]);
+    });
+  });
+
+  it("does not change the order: price sort still uses the stored price_from", () => {
+    expect(listingQueryPlan(parse(`max=${BUDGET}&sort=price`)).order[0]).toEqual({ column: "price_from", ascending: true, nullsFirst: false });
   });
 });
