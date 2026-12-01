@@ -11,6 +11,9 @@ if (existsSync(".env.e2e")) process.loadEnvFile(".env.e2e");
 
 const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
 const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(baseURL);
+// A local run tests a production build: it is much faster than the dev server, which compiles each page on first
+// use and was too slow under several workers. E2E_DEV=1 goes back to npm run dev.
+const useDevServer = process.env.E2E_DEV === "1";
 
 if (!process.env.E2E_PASSWORD) {
   console.warn("E2E_PASSWORD is not set, so every end-to-end test will be skipped. See docs/testing.md.");
@@ -24,9 +27,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  workers: 2,
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
-  timeout: 60_000,
-  expect: { timeout: 10_000 },
+  timeout: 30_000,
+  expect: { timeout: 15_000 },
   use: {
     baseURL,
     trace: "retain-on-failure",
@@ -52,8 +56,16 @@ export default defineConfig({
     // CHANGES LIVE DEMO DATA. Its tests skip themselves unless E2E_ALLOW_WRITES=1. Run only with npm run e2e:writes.
     { name: "writes", testMatch: /\.writes\.spec\.ts$/, dependencies: ["setup"], fullyParallel: false, use: desktop },
   ],
-  // Start the dev server only when testing a local address. Reuse one that is already running.
+  // Start a server only when testing a local address, and reuse one that is already running. The timeout covers
+  // npm run build.
   webServer: isLocal
-    ? { command: "npm run dev", url: baseURL, reuseExistingServer: true, timeout: 180_000, stdout: "pipe", stderr: "pipe" }
+    ? {
+        command: useDevServer ? "npm run dev" : "npm run build && npm run start",
+        url: baseURL,
+        reuseExistingServer: true,
+        timeout: 360_000,
+        stdout: "pipe",
+        stderr: "pipe",
+      }
     : undefined,
 });

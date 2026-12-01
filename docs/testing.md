@@ -17,7 +17,8 @@ Copy `.env.e2e.example` to `.env.e2e` and fill it in. `.env.e2e` is git-ignored.
 | Variable | Needed | Meaning |
 |---|---|---|
 | `E2E_PASSWORD` | Yes | The one password shared by the five demo accounts. The project owner sets it in Supabase. Without it every end-to-end test is skipped with the message "E2E_PASSWORD is not set". |
-| `E2E_BASE_URL` | No | Where the app runs. Default `http://localhost:3000`. For a localhost address, Playwright starts `npm run dev` itself, or reuses one that is already running. |
+| `E2E_BASE_URL` | No | Where the app runs. Default `http://localhost:3000`. For a localhost address, Playwright builds the app and starts it with `npm run build && npm run start`, or reuses a server that is already running on that address. |
+| `E2E_DEV` | No | Leave empty. `1` makes Playwright start `npm run dev` instead of a production build. The dev server is much slower, so expect time-outs on busy pages. |
 | `E2E_ALLOW_WRITES` | No | Leave empty. `1` lets the writes project change data (see below). |
 | `E2E_STUDENT_EMAIL`, `E2E_OWNER_EMAIL`, `E2E_ADMIN_EMAIL`, `E2E_TECHNICIAN_EMAIL`, `E2E_SYSTEM_EMAIL` | No | Defaults: `natasha.mwale@example.com`, `rachael.musongo@example.com`, `johnson.kawemba@example.com`, `joseph.sakala@example.com`, `platform.admin@example.com`. |
 
@@ -31,9 +32,13 @@ The first time, install the browser: `npx playwright install chromium`.
 ### 2. Run
 | Script | What it runs | Changes data? |
 |---|---|---|
-| `npm run e2e` | The `setup` step, then every read-only test in the `desktop` (1440px) and `mobile` (360px) projects | No |
+| `npm run e2e` | The `setup` step, then every read-only test in the `desktop` (1440px) and `mobile` (360px) projects, on 2 workers | No |
 | `npm run e2e:ui` | The same tests in Playwright's interactive window | No |
 | `npm run e2e:writes` | The `setup` step, then the `writes` project, one test at a time. Its tests skip themselves unless `E2E_ALLOW_WRITES=1` | **Yes, when `E2E_ALLOW_WRITES=1`** |
+
+The first run builds the app, which takes a few minutes (Playwright waits up to 6 minutes for the server). The server is reused only when it is already running: if `npm run dev` is running on port 3000, the tests use it, so stop it first to test the production build. After you change the code, stop any running server so the next run builds again.
+
+Each test has 30 seconds, and each check waits up to 15 seconds. If a page needs longer, find out why the page is slow rather than raising these limits.
 
 Results: the list in the terminal, and an HTML report in `playwright-report/` (`npx playwright show-report`). Traces and screenshots of failed tests go to `test-results/`. Both folders are git-ignored.
 

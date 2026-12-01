@@ -35,7 +35,7 @@ for (const role of ROLES) {
       // role's home page, the redirect after sign-in can render the page before the URL changes.
       const signOut = page.getByRole("banner").getByRole("button", { name: "Sign out" });
       await expect(signOut)
-        .toBeVisible({ timeout: 45_000 })
+        .toBeVisible()
         .catch(async (err) => {
           // Say where the browser is, and any message the form shows (never the password).
           const alert = (await form.getByRole("alert").allTextContents().catch(() => [])).join(" ").trim();
