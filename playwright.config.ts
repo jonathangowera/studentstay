@@ -35,8 +35,11 @@ export default defineConfig({
     locale: "en-ZM",
   },
   projects: [
-    // Signs in each demo role once and saves the session in e2e/.auth/<role>.json.
-    { name: "setup", testMatch: /auth\.setup\.ts/, use: desktop },
+    // Signs in each demo role once and saves the session in e2e/.auth/<role>.json. One role at a time (the five
+    // sign-ins share one file, and fullyParallel: false keeps a file in one worker), with one retry: parallel
+    // sign-ins while the dev server compiled sometimes failed inside the app, although Supabase logged them as
+    // successful. A retry only signs in again; it changes no data.
+    { name: "setup", testMatch: /auth\.setup\.ts/, fullyParallel: false, retries: 1, use: desktop },
     // Read-only tests at 1440px and at 360px.
     { name: "desktop", testMatch: /\.spec\.ts$/, testIgnore: /\.writes\.spec\.ts$/, dependencies: ["setup"], use: desktop },
     {
@@ -51,6 +54,6 @@ export default defineConfig({
   ],
   // Start the dev server only when testing a local address. Reuse one that is already running.
   webServer: isLocal
-    ? { command: "npm run dev", url: baseURL, reuseExistingServer: true, timeout: 180_000, stdout: "ignore", stderr: "pipe" }
+    ? { command: "npm run dev", url: baseURL, reuseExistingServer: true, timeout: 180_000, stdout: "pipe", stderr: "pipe" }
     : undefined,
 });
