@@ -7,8 +7,20 @@ import { asRole, expect, test } from "./fixtures";
  * data changes. A test is skipped, with the reason, when its button is not on the page for the current demo data.
  */
 
+/**
+ * True when the element is on the page within 5 seconds. Pages stream in after the load event, so a button can
+ * arrive a moment later. Only an element still absent after that counts as missing.
+ */
+async function appears(locator: Locator): Promise<boolean> {
+  return locator
+    .first()
+    .waitFor({ state: "attached", timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+}
+
 async function checkDialog(page: Page, opener: Locator, what: string) {
-  if ((await opener.count()) === 0) {
+  if (!(await appears(opener))) {
     test.skip(true, `${what}: the button is not on the page with the current demo data, so there is no dialog to check.`);
   }
   const button = opener.first();
@@ -38,7 +50,7 @@ test.describe("student dialogs", () => {
   test(`Pay on ${DEMO_APPLICATION} opens by keyboard and closes with Escape (not confirmed)`, async ({ page }) => {
     await page.goto(`/student/pay/${DEMO_APPLICATION}`);
     const card = page.locator("#pm-card");
-    if ((await card.count()) === 0) {
+    if (!(await appears(card))) {
       test.skip(true, `Pay: ${DEMO_APPLICATION} has no deposit to pay with the current demo data, so there is no dialog to check.`);
     }
     // Choosing a method only changes the form on the page.
