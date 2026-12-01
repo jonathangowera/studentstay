@@ -59,3 +59,11 @@ export async function expectNoErrorPage(page: Page, path = page.url()) {
   await expect(page.getByRole("heading", { level: 1, name: /could not find/i }), `${path} is a not-found page`).toHaveCount(0);
   await expect(page.locator("h1").first(), `${path} has a visible h1`).toBeVisible();
 }
+
+/** The first listing card's details link on /listings. */
+export async function firstListingPath(page: Page): Promise<string> {
+  await page.goto("/listings");
+  const href = await page.locator("article.lcard h2 a, article.lcard h3 a").first().getAttribute("href");
+  expect(href, "the first listing card has a link").toMatch(/^\/listings\/[0-9a-f-]{36}$/);
+  return href!;
+}
