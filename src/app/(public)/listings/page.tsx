@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect, unstable_rethrow } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
@@ -8,7 +8,7 @@ import { ListingCard } from "@/components/listings/ListingCard";
 import { CompareBar } from "@/components/listings/Compare";
 import { FilterFields } from "@/components/listings/FilterFields";
 import { SearchLayout, FILTER_FORM_ID } from "@/components/listings/SearchLayout";
-import { reportError, type FriendlyError } from "@/lib/errors";
+import type { FriendlyError } from "@/lib/errors";
 import { formatKwacha, plural } from "@/lib/format";
 import {
   SORTS,
@@ -29,8 +29,8 @@ import {
   ROOM_TYPE_LABEL,
   institutionShortName,
 } from "@/lib/listings/labels";
-import { institutions, savedListingIds, searchListings, type Institution, type SearchResult } from "@/server/listings";
-import { getViewer } from "@/server/viewer";
+import { savedListingIds } from "@/server/listings";
+import { loadListingsPage } from "@/server/listings-page";
 
 export const metadata: Metadata = { title: "Find a place to stay" };
 
@@ -69,38 +69,16 @@ export default async function ListingsPage({ searchParams }: PageProps<"/listing
   const raw = await searchParams;
   const parsed = parseListingFilters(raw);
 
-  let insts: Institution[] = [];
-  let loadError: FriendlyError | null = null;
-  try {
-    insts = await institutions();
-  } catch (err) {
-    unstable_rethrow(err);
-    loadError = reportError("load institutions", err);
-  }
-
-  // Unknown institution codes are dropped, so the page never filters on something the visitor cannot see.
-  const f: ListingFilters =
-    parsed.institution && insts.length && !insts.some((i) => i.code === parsed.institution)
-      ? { ...parsed, institution: null }
-      : parsed;
-
   // One URL per search: odd forms (the home page budget band, comma lists, junk) go to the canonical URL,
   // so the filter form always matches the address bar.
   const current = new URLSearchParams();
   for (const [k, v] of Object.entries(raw)) ([] as string[]).concat(v ?? []).forEach((x) => current.append(k, x));
-  const canonical = filtersToParams(f).toString();
-  if (current.toString() !== canonical && !loadError) redirect(canonical ? `/listings?${canonical}` : "/listings");
+  const checkAddress = (f: ListingFilters, loadError: FriendlyError | null) => {
+    const canonical = filtersToParams(f).toString();
+    if (current.toString() !== canonical && !loadError) redirect(canonical ? `/listings?${canonical}` : "/listings");
+  };
 
-  const viewer = await getViewer();
-  let result: SearchResult = { rows: [], total: 0, ms: 0 };
-  if (!loadError) {
-    try {
-      result = await searchListings(f);
-    } catch (err) {
-      unstable_rethrow(err);
-      loadError = reportError("search listings", err);
-    }
-  }
+  const { f, insts, viewer, result, loadError } = await loadListingsPage(parsed, checkAddress);
   const saved = await savedListingIds(viewer.studentId, result.rows.map((r) => r.id));
 
   const instName = (code: string) => institutionShortName(code, insts.find((i) => i.code === code)?.name);
