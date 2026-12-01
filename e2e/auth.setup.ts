@@ -30,17 +30,22 @@ for (const role of ROLES) {
     await setup.step("press Sign in", async () => {
       await form.getByRole("button", { name: "Sign in", exact: true }).click();
     });
-    await setup.step(`land on ${account.home}`, async () => {
-      await page
-        .waitForURL((url) => url.pathname === account.home || url.pathname.startsWith(`${account.home}/`), { timeout: 30_000 })
+    await setup.step(`see "${account.label}" and Sign out in the header`, async () => {
+      // The signed-in header is the sign that it worked. The address bar is not: with the dev server compiling the
+      // role's home page, the redirect after sign-in can render the page before the URL changes.
+      const signOut = page.getByRole("banner").getByRole("button", { name: "Sign out" });
+      await expect(signOut)
+        .toBeVisible({ timeout: 45_000 })
         .catch(async (err) => {
           // Say where the browser is, and any message the form shows (never the password).
           const alert = (await form.getByRole("alert").allTextContents().catch(() => [])).join(" ").trim();
-          throw new Error(`Sign in as ${role} (${account.email}) did not reach ${account.home}. Now on ${new URL(page.url()).pathname}.${alert ? ` The form says: "${alert}".` : ""}`, { cause: err });
+          throw new Error(`Sign in as ${role} (${account.email}) did not finish. Now on ${new URL(page.url()).pathname}.${alert ? ` The form says: "${alert}".` : ""}`, { cause: err });
         });
+      await expect(page.getByRole("banner").getByText(account.label, { exact: true }), `the header shows "${account.label}"`).toBeVisible();
     });
-    await setup.step("check the role in the header", async () => {
-      await expect(page.getByText(account.label, { exact: true }).first(), `the header shows "${account.label}"`).toBeVisible();
+    await setup.step(`open ${account.home} without being sent away`, async () => {
+      await page.goto(account.home);
+      await expect(page, `${account.home} kept the ${role} session`).toHaveURL((url) => url.pathname === account.home);
     });
     await setup.step(`save ${authFile(role)}`, async () => {
       await page.context().storageState({ path: authFile(role) });
