@@ -16,6 +16,12 @@ export const test = base.extend<{ skipWithoutPassword: void }>({
 
 export { expect };
 
+/**
+ * How long to wait for the address bar after a redirect or a filter change. The URL changes only once the server has
+ * rendered the new page, and the dev server can take more than the usual 10 seconds while it compiles under load.
+ */
+export const NAVIGATION_TIMEOUT = 30_000;
+
 /** Use a role's saved session for every test in the file or describe block. */
 export function asRole(role: E2ERole) {
   test.use({ storageState: authFile(role) });

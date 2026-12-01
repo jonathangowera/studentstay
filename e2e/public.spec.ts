@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, firstListingPath, openPage, signedOut, test } from "./fixtures";
+import { NAVIGATION_TIMEOUT, expect, firstListingPath, openPage, signedOut, test } from "./fixtures";
 import { PUBLIC_PAGES } from "./pages";
 import { TERM_MONTHS } from "../src/lib/allocation/constants";
 
@@ -30,11 +30,11 @@ test.describe("public pages", () => {
     await openPage(page, "/listings");
     await showFilters(page);
     await page.getByRole("checkbox", { name: "University hostel" }).check();
-    // Ticking a box updates the results by itself only once the page's JavaScript has loaded. Apply filters works
-    // either way, so a tick made before then cannot be lost.
+    // Ticking a box updates the results by itself once the page's JavaScript has loaded. Apply filters also works
+    // before then, so the tick is never lost.
     const apply = page.getByRole("button", { name: "Apply filters" });
     if (await apply.count()) await apply.click();
-    await expect(page).toHaveURL(/[?&]type=university_hostel/);
+    await expect(page).toHaveURL(/[?&]type=university_hostel/, { timeout: NAVIGATION_TIMEOUT });
     const badges = page.locator("article.lcard .lc-badge");
     await expect(badges.first()).toBeVisible();
     for (const text of await badges.allTextContents()) expect(text).toBe("University hostel");
@@ -45,7 +45,7 @@ test.describe("public pages", () => {
     await showFilters(page);
     await page.getByLabel("Max", { exact: true }).fill("1500");
     await page.getByRole("button", { name: "Apply filters" }).click();
-    await expect(page).toHaveURL(/[?&]max=1500/);
+    await expect(page).toHaveURL(/[?&]max=1500/, { timeout: NAVIGATION_TIMEOUT });
     await expect(page.getByRole("list", { name: "Filters on" })).toBeVisible();
   });
 
