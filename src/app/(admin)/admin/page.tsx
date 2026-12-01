@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import { institutionApplications, institutionName, queueCounts, type AdminApplication, type QueueCounts } from "@/server/admin";
 import { paymentCounts, type PaymentCounts } from "@/server/payments";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -108,7 +109,7 @@ export default async function AdminOverview(props: PageProps<"/admin">) {
               </div>
               <div className="card-b">
                 {data.queue.length ? (
-                  <div className="tbl-wrap">
+                  <TableWrap label="Applications that need action">
                     <table className="tbl">
                       <caption className="sr-only">Applications that need action</caption>
                       <thead>
@@ -148,7 +149,7 @@ export default async function AdminOverview(props: PageProps<"/admin">) {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableWrap>
                 ) : (
                   <EmptyState icon="check-c" title="Nothing needs action right now.">
                     New applications appear here when students submit them.

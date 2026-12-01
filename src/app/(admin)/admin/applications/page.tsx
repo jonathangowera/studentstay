@@ -11,6 +11,7 @@ import type { ApplicationStatus } from "@/lib/applications/status";
 import { createClient } from "@/lib/supabase/server";
 import { institutionApplications, type AdminApplication } from "@/server/admin";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Applications" };
 
@@ -67,7 +68,7 @@ export default async function AdminApplications({ searchParams }: PageProps<"/ad
         apps.length ? (
           <section className="card" aria-label={`${tab.label} applications`}>
             <div className="card-b">
-              <div className="tbl-wrap">
+              <TableWrap label={`${tab.label} applications`}>
                 <table className="tbl">
                   <caption className="sr-only">{tab.label} applications</caption>
                   <thead>
@@ -125,7 +126,7 @@ export default async function AdminApplications({ searchParams }: PageProps<"/ad
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </div>
           </section>
         ) : (

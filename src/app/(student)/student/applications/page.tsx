@@ -9,6 +9,7 @@ import { formatDateTimeCAT } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { myApplications, targetsFor, type MyApplication, type Targets } from "@/server/applications";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Your applications" };
 
@@ -63,7 +64,7 @@ export default async function ApplicationsPage() {
             <h2 id="apps-h">{apps.length === 1 ? "1 application" : `${apps.length} applications`}</h2>
           </div>
           <div className="card-b">
-            <div className="tbl-wrap">
+            <TableWrap label="Your applications">
               <table className="tbl apps-tbl">
                 <caption className="sr-only">Your applications, newest first</caption>
                 <thead>
@@ -107,7 +108,7 @@ export default async function ApplicationsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </div>
         </section>
       ) : null}

@@ -7,6 +7,7 @@ import { reportError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { allUsers, type SystemUser } from "@/server/system";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Users" };
 
@@ -44,7 +45,7 @@ export default async function SystemUsers() {
           </div>
           <div className="card-b">
             {sorted.length ? (
-              <div className="tbl-wrap">
+              <TableWrap label="Accounts by role">
                 <table className="tbl">
                   <caption className="sr-only">All accounts with their role and institution</caption>
                   <thead>
@@ -64,7 +65,7 @@ export default async function SystemUsers() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             ) : (
               <EmptyState icon="users" title="There are no accounts yet." />
             )}

@@ -10,6 +10,7 @@ import { constraintSwitches } from "@/lib/allocation/labels";
 import { createClient } from "@/lib/supabase/server";
 import { rulesFor, type Rule } from "@/server/admin";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Allocation rules" };
 
@@ -122,7 +123,7 @@ export default async function AdminRules() {
             <h2 id="v-h">Versions</h2>
           </div>
           <div className="card-b">
-            <div className="tbl-wrap">
+            <TableWrap label="Rule versions">
               <table className="tbl">
                 <caption className="sr-only">Rule versions</caption>
                 <thead>
@@ -150,7 +151,7 @@ export default async function AdminRules() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </div>
         </section>
       ) : null}
