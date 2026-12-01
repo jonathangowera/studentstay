@@ -1,0 +1,56 @@
+import { existsSync } from "node:fs";
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * End-to-end tests against a running StudentStay. See docs/testing.md.
+ *
+ * Settings come from environment variables only. A local .env.e2e (git-ignored, never committed) is loaded when it
+ * exists; values already set in the shell win.
+ */
+if (existsSync(".env.e2e")) process.loadEnvFile(".env.e2e");
+
+const baseURL = process.env.E2E_BASE_URL || "http://localhost:3000";
+const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(baseURL);
+
+if (!process.env.E2E_PASSWORD) {
+  console.warn("E2E_PASSWORD is not set, so every end-to-end test will be skipped. See docs/testing.md.");
+}
+
+const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } };
+
+export default defineConfig({
+  testDir: "./e2e",
+  outputDir: "./test-results",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    timezoneId: "Africa/Lusaka",
+    locale: "en-ZM",
+  },
+  projects: [
+    // Signs in each demo role once and saves the session in e2e/.auth/<role>.json.
+    { name: "setup", testMatch: /auth\.setup\.ts/, use: desktop },
+    // Read-only tests at 1440px and at 360px.
+    { name: "desktop", testMatch: /\.spec\.ts$/, testIgnore: /\.writes\.spec\.ts$/, dependencies: ["setup"], use: desktop },
+    {
+      name: "mobile",
+      testMatch: /\.spec\.ts$/,
+      testIgnore: /\.writes\.spec\.ts$/,
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 360, height: 800 } },
+    },
+    // CHANGES LIVE DEMO DATA. Its tests skip themselves unless E2E_ALLOW_WRITES=1. Run only with npm run e2e:writes.
+    { name: "writes", testMatch: /\.writes\.spec\.ts$/, dependencies: ["setup"], fullyParallel: false, use: desktop },
+  ],
+  // Start the dev server only when testing a local address. Reuse one that is already running.
+  webServer: isLocal
+    ? { command: "npm run dev", url: baseURL, reuseExistingServer: true, timeout: 180_000, stdout: "ignore", stderr: "pipe" }
+    : undefined,
+});
