@@ -30,6 +30,10 @@ test.describe("public pages", () => {
     await openPage(page, "/listings");
     await showFilters(page);
     await page.getByRole("checkbox", { name: "University hostel" }).check();
+    // Ticking a box updates the results by itself only once the page's JavaScript has loaded. Apply filters works
+    // either way, so a tick made before then cannot be lost.
+    const apply = page.getByRole("button", { name: "Apply filters" });
+    if (await apply.count()) await apply.click();
     await expect(page).toHaveURL(/[?&]type=university_hostel/);
     const badges = page.locator("article.lcard .lc-badge");
     await expect(badges.first()).toBeVisible();
