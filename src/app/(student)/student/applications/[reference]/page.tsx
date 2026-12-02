@@ -6,6 +6,8 @@ import { WithdrawDialog } from "@/components/applications/WithdrawDialog";
 import { DepositCard } from "@/components/payments/DepositCard";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
 import { Icon } from "@/components/ui/Icon";
+import { StatusPill } from "@/components/ui/StatusPill";
+import { bookingBadge } from "@/lib/bookings/labels";
 import { ListingImage } from "@/components/listings/ListingImage";
 import { reportError } from "@/lib/errors";
 import { formatDate, formatDateTimeCAT, formatKwacha, perUnit } from "@/lib/format";
@@ -72,7 +74,8 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
         targetsFor(supabase, [a]),
         withdrawTransitions(supabase),
         a.route === "university_allocation" ? recommendationFor(supabase, a.id) : Promise.resolve(null),
-        a.status === "approved" || a.status === "accepted" ? bookingFor(supabase, a.id) : Promise.resolve(null),
+        // Any booking the student has (it can outlive the status, for example after a cancellation). Read only.
+        bookingFor(supabase, a.id),
         depositCard(supabase, session.userId, a),
       ]);
       extra = { timeline: timelineFrom(events), targets, withdrawable: canWithdraw(a.status, transitions), recommendation, booking, deposit };
@@ -241,10 +244,11 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
             </Callout>
           ) : null}
 
-          {app.status === "approved" ? (
+          {app.status === "approved" || booking ? (
             <section className="card" aria-labelledby="bk-h">
               <div className="card-h">
                 <h2 id="bk-h">Your booking</h2>
+                {booking ? <StatusPill {...bookingBadge(booking.state)} /> : null}
               </div>
               <div className="card-b">
                 {booking?.place ? (

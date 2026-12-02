@@ -7,6 +7,11 @@ describe("navigation", () => {
     expect(NAV.owner).toContainEqual({ href: "/owner/payments", label: "Payments" });
   });
 
+  it("has Bookings for owners and university administrators", () => {
+    expect(NAV.owner).toContainEqual({ href: "/owner/bookings", label: "Bookings" });
+    expect(NAV.university_admin).toContainEqual({ href: "/admin/bookings", label: "Bookings" });
+  });
+
   it("keeps every link inside the role's own area", () => {
     for (const [role, items] of Object.entries(NAV)) {
       const prefix = { student: "/student", owner: "/owner", university_admin: "/admin", technician: "/technician", system_admin: "/system" }[role];

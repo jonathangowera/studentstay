@@ -7,6 +7,7 @@ import { reportError } from "@/lib/errors";
 import type { FieldErrors } from "@/lib/validation";
 import { ownerBedMoves, parseBedChange, parsePrice } from "@/lib/listings/beds";
 import { listingMessage } from "@/lib/listings/messages";
+import { updateBedGuarded } from "@/server/beds";
 import { bedForChange, ownerListingIds, roomListing } from "@/server/owner";
 import { transitionsFor } from "@/server/tickets";
 import { requireRole } from "@/server/session";
@@ -70,14 +71,8 @@ export async function changeBedStateAction(_prev: ListingState, form: FormData):
     const moves = ownerBedMoves(await transitionsFor(supabase, "bed"), bed.state);
     if (!moves.some((m) => m.to === input.to)) return { status: "error", code: "INVALID_TRANSITION", message: listingMessage("INVALID_TRANSITION") };
 
-    const { data, error } = await supabase
-      .from("beds")
-      .update({ state: input.to, state_note: input.note })
-      .eq("id", bed.id)
-      .eq("state", bed.state)
-      .select("id");
-    if (error) return failed("change bed state", error);
-    if (!data?.length) return { status: "error", code: "STATE_CHANGED", message: listingMessage("STATE_CHANGED") };
+    const res = await updateBedGuarded(supabase, bed.id, bed.state, input.to, input.note);
+    if (!res.ok) return "error" in res ? failed("change bed state", res.error) : { status: "error", code: res.code, message: listingMessage(res.code) };
     refresh(input.listingId);
     return { status: "success", message: "Bed state saved." };
   } catch (err) {

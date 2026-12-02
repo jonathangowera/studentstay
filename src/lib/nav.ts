@@ -18,6 +18,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/owner", label: "Home" },
     { href: "/owner/listings", label: "Properties" },
     { href: "/owner/applications", label: "Applications" },
+    { href: "/owner/bookings", label: "Bookings" },
     { href: "/owner/tickets", label: "Maintenance" },
     { href: "/owner/payments", label: "Payments" },
     { href: "/owner/profile", label: "Profile" },
@@ -26,6 +27,7 @@ export const NAV: Record<Role, NavItem[]> = {
   university_admin: [
     { href: "/admin", label: "Overview" },
     { href: "/admin/applications", label: "Applications" },
+    { href: "/admin/bookings", label: "Bookings" },
     { href: "/admin/rules", label: "Allocation rules" },
     { href: "/admin/tickets", label: "Maintenance" },
     { href: "/admin/profile", label: "Profile" },

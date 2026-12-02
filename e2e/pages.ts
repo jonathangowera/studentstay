@@ -13,8 +13,8 @@ export const ROLE_PAGES: Record<E2ERole, readonly string[]> = {
     "/student/repairs",
     "/student/notifications",
   ],
-  owner: ["/owner", "/owner/applications", "/owner/listings", "/owner/listings/new", "/owner/tickets", "/owner/payments"],
-  admin: ["/admin", "/admin/applications", `/admin/allocation/${DEMO_APPLICATION}`, "/admin/rules", "/admin/tickets", "/admin/payments"],
+  owner: ["/owner", "/owner/applications", "/owner/listings", "/owner/listings/new", "/owner/bookings", "/owner/tickets", "/owner/payments"],
+  admin: ["/admin", "/admin/applications", "/admin/bookings", `/admin/allocation/${DEMO_APPLICATION}`, "/admin/rules", "/admin/tickets", "/admin/payments"],
   technician: ["/technician"],
   system: ["/system", "/system/listings", "/system/users"],
 };
