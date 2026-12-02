@@ -179,3 +179,21 @@ describe("/owner/listings/[id] Submit for review", () => {
     expect(names).toContain("EditDetailsForm");
   });
 });
+
+describe("/owner/listings/[id] Owner documents", () => {
+  it("reads the owner's own documents after the listing was found, and offers both owner kinds", async () => {
+    const fake = signIn("owner", { moderation: "published", rooms: 1 });
+    const tree = await render();
+    const docs = fake.calls.find((c) => c.table === "documents");
+    expect(docs?.filters).toEqual([`eq:"listing_id","${MINE}"`, `eq:"uploader_id","${USER_ID}"`, `order:"created_at",{"ascending":false}`]);
+    const order = fake.dataCalls().map((c) => c.table ?? c.rpc);
+    expect(order.indexOf("listings")).toBeLessThan(order.indexOf("documents"));
+    expect(componentsIn(tree)).toContain("DocumentsPanel");
+  });
+
+  it("never reads documents for another owner's listing", async () => {
+    const fake = signIn("owner", { partnerId: OTHER_PARTNER });
+    expect(isNotFound(await render().catch((e) => e))).toBe(true);
+    expect(fake.calls.some((c) => c.table === "documents")).toBe(false);
+  });
+});
