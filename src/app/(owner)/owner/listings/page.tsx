@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { AddPropertyButton, AddPropertySteps } from "@/components/owner/AddProperty";
 import { ConfirmAvailability } from "@/components/owner/ConfirmAvailability";
 import { BedCounts } from "@/components/ui/BedCounts";
 import { ErrorNotice } from "@/components/ui/Callout";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { reportError } from "@/lib/errors";
 import { daysSince, formatUpdated } from "@/lib/format";
@@ -43,6 +43,9 @@ export default async function OwnerListings() {
         <div>
           <h1>My properties</h1>
           <p className="sub">Keep availability current. Students see how recently you updated it.</p>
+        </div>
+        <div className="actions">
+          <AddPropertyButton />
         </div>
       </div>
       {errorRef ? <ErrorNotice message="We could not load your properties just now. Please try again." reference={errorRef} /> : null}
@@ -93,9 +96,7 @@ export default async function OwnerListings() {
           </ul>
         ) : (
           <div className="card">
-            <EmptyState as="h2" icon="building" title="You have no properties yet.">
-              Properties you add appear here with their rooms and beds.
-            </EmptyState>
+            <AddPropertySteps />
           </div>
         )
       ) : null}

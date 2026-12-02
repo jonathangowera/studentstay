@@ -6,7 +6,7 @@ import { flag } from "@/components/shell/Home";
 import { PriorityPill, TicketStatusPill } from "@/components/tickets/TicketBits";
 import { BedCounts } from "@/components/ui/BedCounts";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { AddPropertySteps } from "@/components/owner/AddProperty";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { reportError } from "@/lib/errors";
@@ -132,9 +132,7 @@ export default async function OwnerHome(props: PageProps<"/owner">) {
                     );
                   })
                 ) : (
-                  <EmptyState icon="building" title="You have no properties yet.">
-                    Properties you add appear here with their beds.
-                  </EmptyState>
+                  <AddPropertySteps as="h3" />
                 )}
               </div>
             </section>

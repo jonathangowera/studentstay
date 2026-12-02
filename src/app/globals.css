@@ -1323,3 +1323,5 @@ fieldset.field legend { font-weight: 600; font-size: 0.875rem; margin-bottom: 0.
 .disclose > summary::after { content: "+"; font-size: 1.1rem; line-height: 1; }
 .disclose[open] > summary { margin-bottom: 1rem; }
 .disclose[open] > summary::after { content: "\2212"; }
+.add-steps { text-align: left; margin: 0.25rem auto 1rem; padding-left: 1.25rem; max-width: 28rem; font-size: 0.875rem; color: var(--ink); display: grid; gap: 0.35rem; }
+.empty .btn .ic { width: 1.15em; height: 1.15em; color: inherit; }
