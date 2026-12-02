@@ -25,6 +25,8 @@ import OwnerListing from "./(owner)/owner/listings/[id]/page";
 import NewOwnerListing from "./(owner)/owner/listings/new/page";
 import OwnerBookings from "./(owner)/owner/bookings/page";
 import AdminBookings from "./(admin)/admin/bookings/page";
+import StudentDocuments from "./(student)/student/documents/page";
+import AdminDocuments from "./(admin)/admin/documents/page";
 import SystemListings from "./(system)/system/listings/page";
 import SystemUsers from "./(system)/system/users/page";
 import StudentApplication from "./(student)/student/applications/[reference]/page";
@@ -63,6 +65,8 @@ const PAGES: { name: string; role: Role; page: AnyPage; params: Record<string, s
   { name: "/owner/listings/new", role: "owner", page: NewOwnerListing as unknown as AnyPage, params: {} },
   { name: "/owner/bookings", role: "owner", page: OwnerBookings as unknown as AnyPage, params: {} },
   { name: "/admin/bookings", role: "university_admin", page: AdminBookings as unknown as AnyPage, params: {} },
+  { name: "/student/documents", role: "student", page: StudentDocuments as unknown as AnyPage, params: {} },
+  { name: "/admin/documents", role: "university_admin", page: AdminDocuments as unknown as AnyPage, params: {} },
 ];
 
 const props = (params: Record<string, string>) => ({ params: Promise.resolve(params), searchParams: Promise.resolve({}) });

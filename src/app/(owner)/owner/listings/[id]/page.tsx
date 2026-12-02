@@ -4,6 +4,9 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import { AddRoomForm } from "@/components/owner/AddRoomForm";
 import { ConfirmAvailability } from "@/components/owner/ConfirmAvailability";
 import { EditDetailsForm } from "@/components/owner/ListingForm";
+import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
+import { kindsFor } from "@/lib/documents/labels";
+import { groupCurrent, listingDocuments, type DocumentRow } from "@/server/documents";
 import { SubmitForReview } from "@/components/owner/SubmitForReview";
 import { RoomsBoard, type BoardRoom } from "@/components/owner/RoomsBoard";
 import { BedCounts } from "@/components/ui/BedCounts";
@@ -52,6 +55,18 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
     errorRef = reportError("load owner listing", err).reference;
   }
   if (!errorRef && !listing) notFound();
+  // The owner's own documents on this listing, after the listing was found to be theirs. A failure leaves the rest working.
+  let ownerDocs: { rows: DocumentRow[]; errorRef: string | null } | null = null;
+  if (listing) {
+    try {
+      ownerDocs = { rows: await listingDocuments(supabase, session.userId, listing.id), errorRef: null };
+    } catch (err) {
+      unstable_rethrow(err);
+      ownerDocs = { rows: [], errorRef: reportError("load owner documents", err).reference };
+    }
+  }
+  const docGroups = groupCurrent(ownerDocs?.rows ?? []);
+
   const submit = listing ? canSubmitForReview(listingRows, listing.moderation, listing.rooms.length) : null;
   const justCreated = (await props.searchParams)?.created === "1";
 
@@ -212,6 +227,19 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
               </details>
             </div>
           </section>
+          {ownerDocs?.errorRef ? <ErrorNotice message="We could not load your documents just now. Please try again." reference={ownerDocs.errorRef} /> : null}
+          {ownerDocs && !ownerDocs.errorRef ? (
+            <DocumentsPanel
+              id="owner-docs"
+              title="Owner documents"
+              intro="Proof of ownership and your ID for this property. When a university's accommodation office verifies the proof of ownership, the property shows the Verified listing information badge. Not a guarantee."
+              target={{ listingId: listing.id }}
+              kinds={kindsFor("owner")}
+              current={docGroups.current}
+              history={docGroups.history}
+              canUpload
+            />
+          ) : null}
         </>
       ) : null}
     </div>

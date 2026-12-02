@@ -64,6 +64,15 @@ There is no automatic test that creates a property, because it would change the 
 
 There is no way to delete a property or room from the app. Removing one needs SQL by the project owner.
 
+### Documents: upload and review (manual)
+There is no automatic upload test, because files cannot be deleted from the app. Use only invented demo files (for example a blank page saved as PDF), never a real ID. Agree it with the team first: every upload stays in the private bucket.
+1. Sign in as `natasha.mwale@example.com`. Open Documents, or an open application, and upload a small PDF as National ID or passport. It shows Verification pending.
+2. Try a `.docx` file, a `.png` renamed to `.pdf`, and a file over 4 MB. Each is refused with "Use a PDF, JPEG or PNG, up to 4 MB." and nothing is uploaded.
+3. Press View. The file opens in a new tab. Copy the address and open it again after 60 seconds: it no longer works.
+4. Sign in as `johnson.kawemba@example.com`. Open Documents, find the file under Verification pending, press Review, View it, choose Ask to upload again without a note (refused), then with a note. Save.
+5. Back as natasha: the document shows Resubmission required, the note and Upload again. Upload a new file: it becomes current and the old one moves to Earlier uploads.
+6. Sign in as `rachael.musongo@example.com`, open a property and upload a Proof of ownership under Owner documents. As johnson, open Property ownership: it is there only if the property is partnered with UNZA. Verifying it changes the property's public badge.
+
 ### Warning: the writes project changes the live demo data
 There is one Supabase project, and the end-to-end tests use it. `npm run e2e:writes` with `E2E_ALLOW_WRITES=1` really approves APP-2026-0412, creates a booking and records a simulated deposit payment. The app cannot undo this. Putting the demo data back needs SQL by the project owner. Run it only when the team agrees, and tell the team afterwards. Never set `E2E_ALLOW_WRITES=1` in `.env.e2e` for everyday use.
 
