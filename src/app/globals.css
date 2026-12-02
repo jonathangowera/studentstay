@@ -1325,3 +1325,15 @@ fieldset.field legend { font-weight: 600; font-size: 0.875rem; margin-bottom: 0.
 .disclose[open] > summary::after { content: "\2212"; }
 .add-steps { text-align: left; margin: 0.25rem auto 1rem; padding-left: 1.25rem; max-width: 28rem; font-size: 0.875rem; color: var(--ink); display: grid; gap: 0.35rem; }
 .empty .btn .ic { width: 1.15em; height: 1.15em; color: inherit; }
+
+/* bookings table: wraps instead of scrolling, and stacks each row as a card on narrow screens */
+.block { display: block; }
+.bk-tbl { min-width: 0; }
+.bk-tbl td { vertical-align: top; }
+@media (max-width: 800px) {
+  .bk-tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .bk-tbl, .bk-tbl tbody, .bk-tbl tr, .bk-tbl td { display: block; width: 100%; }
+  .bk-tbl tr { border: 1px solid var(--line); border-radius: var(--r2); padding: 0.5rem 0.85rem; margin-bottom: 0.75rem; }
+  .bk-tbl td { border: 0; padding: 0.35rem 0; }
+  .bk-tbl td::before { content: attr(data-label); display: block; font-size: 0.75rem; font-weight: 600; color: var(--ink-2); }
+}
