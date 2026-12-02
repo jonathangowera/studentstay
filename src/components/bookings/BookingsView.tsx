@@ -2,9 +2,12 @@ import Link from "next/link";
 import { ErrorNotice } from "@/components/ui/Callout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { dateRange, isCheckInDue, timingText } from "@/lib/bookings/dates";
+import { dateRange, earlyCheckInNotice, isCheckInDue, timingText } from "@/lib/bookings/dates";
 import { BOOKING_STATES, bookingBadge, type BookingState } from "@/lib/bookings/labels";
+import { bookingMoves } from "@/lib/bookings/rules";
+import type { TransitionRow } from "@/lib/transitions";
 import type { BookingRow, DepositStatus } from "@/server/bookings";
+import { BookingActions } from "./BookingActions";
 
 const DEPOSIT: Record<DepositStatus, { label: string; tone: "ok" | "warn" | "bad" | "mute" | "info"; icon: "check-c" | "clock" | "x-c" | "info" | "arrow-l" }> = {
   paid: { label: "Deposit paid", tone: "ok", icon: "check-c" },
@@ -13,6 +16,25 @@ const DEPOSIT: Record<DepositStatus, { label: string; tone: "ok" | "warn" | "bad
   refunded: { label: "Deposit refunded", tone: "info", icon: "arrow-l" },
   none: { label: "No deposit", tone: "mute", icon: "info" },
 };
+
+/** The Actions cell: the moves state_transitions allows for this booking and its bed, with the dialog. */
+export function actionsCell(bedRows: readonly TransitionRow[], today: string) {
+  function Cell(r: BookingRow) {
+    return (
+      <BookingActions
+        booking={{
+          id: r.id,
+          studentName: r.studentName,
+          place: `${r.listingName}, room ${r.roomNumber}, bed ${r.bedLabel}`,
+          dates: dateRange(r.startDate, r.endDate),
+          earlyNotice: earlyCheckInNotice(r.startDate, today),
+        }}
+        moves={bookingMoves(bedRows, r.state, r.bedState)}
+      />
+    );
+  }
+  return Cell;
+}
 
 export type BookingsFilter = { state: BookingState | null; due: boolean };
 

@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
-import { BookingsView, parseBookingsFilter } from "@/components/bookings/BookingsView";
+import { BookingsView, actionsCell, parseBookingsFilter } from "@/components/bookings/BookingsView";
 import { ErrorNotice } from "@/components/ui/Callout";
 import { todayCAT } from "@/lib/bookings/dates";
 import { reportError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { bookingsFor, type BookingRow } from "@/server/bookings";
+import type { TransitionRow } from "@/lib/transitions";
 import { requireRole } from "@/server/session";
+import { transitionsFor } from "@/server/tickets";
 
 export const metadata: Metadata = { title: "Bookings" };
 
@@ -17,12 +19,15 @@ export const metadata: Metadata = { title: "Bookings" };
 export default async function AdminBookings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await requireRole("university_admin", "/admin/bookings");
   const filter = parseBookingsFilter(await searchParams);
+  const today = todayCAT();
   const institutionId = session.profile.institution_id;
   let rows: BookingRow[] = [];
+  let bedRows: TransitionRow[] = [];
   let errorRef: string | null = null;
   if (institutionId) {
     try {
-      rows = await bookingsFor(await createClient(), { role: "university_admin", institutionId });
+      const supabase = await createClient();
+    [rows, bedRows] = await Promise.all([bookingsFor(supabase, { role: "university_admin", institutionId }), transitionsFor(supabase, "bed")]);
     } catch (err) {
       unstable_rethrow(err);
       errorRef = reportError("load admin bookings", err).reference;
@@ -37,7 +42,7 @@ export default async function AdminBookings({ searchParams }: { searchParams: Pr
         </div>
       </div>
       {!institutionId ? <ErrorNotice message="Your account is not linked to an institution yet." /> : null}
-      {institutionId ? <BookingsView basePath="/admin/bookings" all={rows} filter={filter} today={todayCAT()} errorRef={errorRef} /> : null}
+      {institutionId ? <BookingsView basePath="/admin/bookings" all={rows} filter={filter} today={today} errorRef={errorRef} actions={actionsCell(bedRows, today)} /> : null}
     </div>
   );
 }
