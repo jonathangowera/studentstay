@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabase, redirectTarget, type Call, type Reply } from "@/test/fake-supabase";
 import type { Role } from "@/lib/auth/roles";
-import { LISTING_INSERT_COLUMNS, ROOM_INSERT_COLUMNS, createMessage } from "@/lib/listings/create";
+import { LISTING_EDIT_COLUMNS, LISTING_INSERT_COLUMNS, ROOM_INSERT_COLUMNS, createMessage } from "@/lib/listings/create";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const current: { client: unknown } = { client: null };
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => current.client }));
 
-import { addRoomAction, createListingAction } from "./owner-listings";
+import { addRoomAction, createListingAction, updateListingAction } from "./owner-listings";
 
 const NEW_ID = "77777777-7777-4777-8777-777777777777";
 const BIZ = "88888888-8888-4888-8888-888888888888";
@@ -22,6 +22,7 @@ type Setup = {
   /** The listing read before a write: whose business it belongs to, its state and rooms. */
   listing?: { partner_id?: string; moderation?: string; rooms?: number } | null;
   roomError?: unknown;
+  updateError?: unknown;
   over?: (c: Call) => Reply | undefined;
 };
 
@@ -37,6 +38,7 @@ function signIn(role: Role | null, s: Setup = {}) {
       return { data: { id: NEW_ID, partner_id: l.partner_id ?? BIZ, moderation: l.moderation ?? "draft", rooms: Array.from({ length: l.rooms ?? 0 }, (_, i) => ({ id: `r${i}` })) } };
     }
     if (c.table === "listings" && c.op === "select") return { data: s.found === false ? [] : [{ id: NEW_ID }] };
+    if (c.table === "listings" && c.op === "update") return s.updateError ? { error: s.updateError } : { data: null };
     if (c.table === "rooms" && c.op === "insert") return s.roomError ? { error: s.roomError } : { data: null };
     return undefined;
   });
@@ -208,5 +210,45 @@ describe("addRoomAction", () => {
     const out = (await addRoom({ ...ROOM, price: "0" })) as { fieldErrors?: Record<string, string> };
     expect(out.fieldErrors?.price).toBe("Enter an amount greater than K0.");
     expect(fake.dataCalls()).toEqual([]);
+  });
+});
+
+const EDIT = { ...GOOD, listing_id: NEW_ID };
+const edit = (fields: Record<string, string | string[]> = EDIT) => updateListingAction(idle, form(fields)).catch((e: unknown) => e);
+
+describe("updateListingAction", () => {
+  it.each<Role>(["student", "university_admin", "technician", "system_admin"])("refuses a %s before any data is read", async (role) => {
+    const fake = signIn(role);
+    expect(redirectTarget(await edit())).toBe("/no-access");
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("sends a signed-out visitor to sign in before any data is read", async () => {
+    const fake = signIn(null);
+    expect(redirectTarget(await edit())).toMatch(/^\/sign-in/);
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("updates only the update-able columns, never type, partner, moderation or the price unit", async () => {
+    const fake = signIn("owner", { listing: { moderation: "published" } });
+    const out = await edit({ ...EDIT, type: "university_hostel", partner_id: OTHER_BIZ, moderation: "draft", rent_unit: "term", institution_id: BIZ });
+    expect(out).toEqual({ status: "success", message: "Details saved." });
+    const update = fake.calls.find((c) => c.op === "update");
+    expect(update?.table).toBe("listings");
+    expect(Object.keys(update?.payload as object).sort()).toEqual([...LISTING_EDIT_COLUMNS].sort());
+    expect(update?.filters).toEqual([`eq:"id","${NEW_ID}"`]);
+  });
+
+  it("refuses another owner's listing without writing", async () => {
+    const fake = signIn("owner", { listing: { partner_id: OTHER_BIZ } });
+    expect(((await edit()) as { code?: string }).code).toBe("NOT_ALLOWED");
+    expect(fake.calls.some((c) => c.op === "update")).toBe(false);
+  });
+
+  it("shows a friendly message with a reference when the database refuses", async () => {
+    signIn("owner", { updateError: { code: "23514", message: "check constraint" } });
+    const out = (await edit()) as { message?: string; errorRef?: string };
+    expect(out.message).toBe(createMessage("23514"));
+    expect(out.errorRef).toMatch(/^REF-/);
   });
 });

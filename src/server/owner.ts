@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import type { ApplicationStatus } from "@/lib/applications/status";
 import { countBeds, type BedCounts } from "@/lib/listings/beds";
-import type { BedState, ListingType, ModerationState, ReviewDecision, RoomType } from "@/lib/listings/labels";
+import type { BedState, GenderPolicy, ListingType, ModerationState, ReviewDecision, RoomType } from "@/lib/listings/labels";
 import type { FreeBed } from "@/lib/owner/decision";
 import { OPEN_TICKET_STATUSES, type TicketPriority, type TicketStatus } from "@/lib/tickets/labels";
 
@@ -153,7 +153,21 @@ export type OwnerRoom = {
   floor: number | null;
   beds: OwnerBed[];
 };
-export type OwnerListingDetail = Omit<OwnerListing, "beds"> & { partner_id: string; rooms: OwnerRoom[]; bedCounts: BedCounts };
+/** The columns "Edit details" shows (all readable by a signed-in owner). */
+export type OwnerListingDetails = {
+  address: string | null;
+  description: string | null;
+  house_rules: string | null;
+  gender: GenderPolicy;
+  gender_note: string | null;
+  facilities: string[];
+  deposit_note: string | null;
+  min_stay_note: string | null;
+  lat: number | null;
+  lng: number | null;
+};
+
+export type OwnerListingDetail = Omit<OwnerListing, "beds"> & OwnerListingDetails & { partner_id: string; rooms: OwnerRoom[]; bedCounts: BedCounts };
 
 const collator = new Intl.Collator("en", { numeric: true });
 
@@ -165,7 +179,7 @@ export async function ownerListingDetail(supabase: Client, partnerIds: readonly 
   const { data, error } = await supabase
     .from("listings")
     .select(
-      "id, partner_id, name, type, area, rent_unit, moderation, verification, last_updated_at, rooms(id, room_number, room_type, price_zmw, wing, floor, beds(id, label, state, state_note, state_changed_at))",
+      "id, partner_id, name, type, area, rent_unit, moderation, verification, last_updated_at, address, description, house_rules, gender, gender_note, facilities, deposit_note, min_stay_note, lat, lng, rooms(id, room_number, room_type, price_zmw, wing, floor, beds(id, label, state, state_note, state_changed_at))",
     )
     .eq("id", listingId)
     .maybeSingle();

@@ -5,7 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { reportError } from "@/lib/errors";
 import type { FieldErrors } from "@/lib/validation";
-import { bedLabels, createMessage, parseNewListing, parseNewRoom } from "@/lib/listings/create";
+import { bedLabels, createMessage, parseListingEdit, parseNewListing, parseNewRoom } from "@/lib/listings/create";
 import { ROOM_TYPE_LABEL } from "@/lib/listings/labels";
 import { newestDraftId, ownerBusinesses, ownerListingForWrite, type ListingForWrite } from "@/server/owner";
 import { requireRole } from "@/server/session";
@@ -122,5 +122,28 @@ export async function addRoomAction(_prev: OwnerListingState, form: FormData): P
   } catch (err) {
     unstable_rethrow(err);
     return failed("add room", err, values);
+  }
+}
+
+/**
+ * Edit a property's details: the update-able columns only (parseListingEdit). Never type, partner, institution,
+ * moderation or the price unit. A published listing stays published; students see the change at once.
+ */
+export async function updateListingAction(_prev: OwnerListingState, form: FormData): Promise<OwnerListingState> {
+  const session = await requireRole("owner", "/owner/listings");
+  const values = valuesOf(form);
+  const parsed = parseListingEdit(form);
+  if (!parsed.ok) return { status: "error", message: parsed.errors.form ?? "Check the highlighted fields.", fieldErrors: parsed.errors, values };
+  const { listingId, row } = parsed.data;
+  try {
+    const supabase = await createClient();
+    if (!(await ownListing(supabase, session.userId, listingId))) return refused("NOT_ALLOWED", values);
+    const { error } = await supabase.from("listings").update(row).eq("id", listingId);
+    if (error) return failed("update listing", error, values);
+    refresh(listingId);
+    return { status: "success", message: "Details saved." };
+  } catch (err) {
+    unstable_rethrow(err);
+    return failed("update listing", err, values);
   }
 }

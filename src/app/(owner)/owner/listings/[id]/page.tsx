@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { AddRoomForm } from "@/components/owner/AddRoomForm";
 import { ConfirmAvailability } from "@/components/owner/ConfirmAvailability";
+import { EditDetailsForm } from "@/components/owner/ListingForm";
 import { RoomsBoard, type BoardRoom } from "@/components/owner/RoomsBoard";
 import { BedCounts } from "@/components/ui/BedCounts";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
@@ -12,6 +13,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { reportError } from "@/lib/errors";
 import { formatDateTimeCAT, formatUpdated, perUnit } from "@/lib/format";
 import { ownerBedMoves } from "@/lib/listings/beds";
+import { RENT_UNIT_OPTIONS } from "@/lib/listings/create";
 import { LISTING_TYPE_LABEL, moderationBadge, verificationBadge } from "@/lib/listings/labels";
 import type { TransitionRow } from "@/lib/transitions";
 import { createClient } from "@/lib/supabase/server";
@@ -147,6 +149,41 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
             </div>
           </section>
           <AddRoomForm listingId={listing.id} unitLabel={perUnit(listing.rent_unit)} />
+          <section className="card" aria-labelledby="details-h">
+            <div className="card-h">
+              <div>
+                <h2 id="details-h">Property details</h2>
+                <p className="sub">Distances to campuses are added by the platform team.</p>
+              </div>
+            </div>
+            <div className="card-b">
+              <details className="disclose">
+                <summary>Edit details</summary>
+                <EditDetailsForm
+                  listingId={listing.id}
+                  published={listing.moderation === "published"}
+                  unitText={(() => {
+                    const o = RENT_UNIT_OPTIONS.find((u) => u.value === listing.rent_unit);
+                    return o ? `${o.label}. ${o.hint}` : listing.rent_unit;
+                  })()}
+                  initial={{
+                    name: listing.name,
+                    area: listing.area,
+                    address: listing.address ?? "",
+                    description: listing.description ?? "",
+                    house_rules: listing.house_rules ?? "",
+                    gender: listing.gender,
+                    gender_note: listing.gender_note ?? "",
+                    facilities: listing.facilities ?? [],
+                    deposit_note: listing.deposit_note ?? "",
+                    min_stay_note: listing.min_stay_note ?? "",
+                    lat: listing.lat === null || listing.lat === undefined ? "" : String(listing.lat),
+                    lng: listing.lng === null || listing.lng === undefined ? "" : String(listing.lng),
+                  }}
+                />
+              </details>
+            </div>
+          </section>
         </>
       ) : null}
     </div>

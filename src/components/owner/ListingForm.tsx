@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { createListingAction, type OwnerListingState } from "@/app/actions/owner-listings";
-import { ErrorNotice } from "@/components/ui/Callout";
+import { createListingAction, updateListingAction, type OwnerListingState } from "@/app/actions/owner-listings";
+import { Callout, ErrorNotice } from "@/components/ui/Callout";
 import { FieldError } from "@/components/ui/FieldError";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { LIMITS, OWNER_LISTING_TYPES, RENT_UNIT_OPTIONS } from "@/lib/listings/create";
@@ -209,6 +209,51 @@ export function NewListingForm({ businesses }: { businesses: { id: string; busin
             Save draft
           </SubmitButton>
         </div>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * "Edit details" on the owner's property page: the update-able columns only. The price unit is shown but not offered,
+ * because it would change how every room price is read. Type and business cannot be changed from the browser.
+ */
+export function EditDetailsForm({
+  listingId,
+  initial,
+  unitText,
+  published,
+}: {
+  listingId: string;
+  initial: ListingFormValues;
+  unitText: string;
+  published: boolean;
+}) {
+  const [state, action] = useActionState<OwnerListingState, FormData>(updateListingAction, { status: "idle" });
+  const values = state.status === "error" && state.values ? state.values : initial;
+  const e: Errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
+  return (
+    <form action={action} className="stack" noValidate aria-label="Edit details">
+      <input type="hidden" name="listing_id" value={listingId} />
+      {published ? (
+        <Callout tone="info" title="This property is published">
+          Changes are visible to students at once. The system administrator can suspend the listing if needed.
+        </Callout>
+      ) : null}
+      {state.status === "success" && state.message ? <Callout tone="ok" title={state.message} role="status" /> : null}
+      {state.status === "error" && state.message ? <ErrorNotice message={state.message} reference={state.errorRef} /> : null}
+      <div className="form-grid">
+        <DetailFields values={values} errors={e} prefix="ed" />
+        <div className="field full">
+          <span>How room prices are charged</span>
+          <p>{unitText}</p>
+          <small className="hint">This cannot be changed after the property is created.</small>
+        </div>
+      </div>
+      <div className="row">
+        <SubmitButton className="btn primary" pendingText="Saving…">
+          Save details
+        </SubmitButton>
       </div>
     </form>
   );
