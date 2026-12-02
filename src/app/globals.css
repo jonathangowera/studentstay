@@ -1355,3 +1355,8 @@ input[type="file"] { max-width: 100%; font: inherit; font-size: 0.875rem; }
 .rp-tbl { min-width: 0; }
 .rp-tbl th[scope="row"] { font-weight: 500; font-size: 0.875rem; color: var(--ink); white-space: normal; text-transform: none; }
 .rp-tbl .num { text-align: right; white-space: nowrap; }
+
+/* rule versions: the running total of the five weights */
+.rule-total { font-size: 0.875rem; display: flex; gap: 0.35rem; flex-wrap: wrap; }
+.rule-total.is-ok b { color: var(--ok); }
+.rule-total.is-off b { color: var(--bad); }

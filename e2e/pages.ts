@@ -33,6 +33,7 @@ export const ROLE_PAGES: Record<E2ERole, readonly string[]> = {
     "/admin/documents",
     `/admin/allocation/${DEMO_APPLICATION}`,
     "/admin/rules",
+    "/admin/rules/new",
     "/admin/tickets",
     "/admin/payments",
     "/admin/reports",

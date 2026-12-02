@@ -31,6 +31,7 @@ export type Database = {
           score_room_type: number | null
           score_total: number | null
         }
+        ComputedFields: never
         Insert: {
           bed_id?: string | null
           excluded?: boolean
@@ -92,7 +93,7 @@ export type Database = {
           active: boolean
           created_at: string
           created_by: string | null
-          hard_constraints: Json
+          hard_constraints: NonNullable<Json>
           id: string
           institution_id: string
           name: string
@@ -103,11 +104,12 @@ export type Database = {
           w_facilities: number
           w_room_type: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
           created_by?: string | null
-          hard_constraints?: Json
+          hard_constraints?: NonNullable<Json>
           id?: string
           institution_id: string
           name: string
@@ -122,7 +124,7 @@ export type Database = {
           active?: boolean
           created_at?: string
           created_by?: string | null
-          hard_constraints?: Json
+          hard_constraints?: NonNullable<Json>
           id?: string
           institution_id?: string
           name?: string
@@ -164,6 +166,7 @@ export type Database = {
           rule_id: string
           run_by: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           approved_bed_id?: string | null
@@ -250,6 +253,7 @@ export type Database = {
           sent_at: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           audience: Database["public"]["Enums"]["audience_kind"]
           audience_institution_id?: string | null
@@ -319,6 +323,7 @@ export type Database = {
           note: string | null
           to_status: Database["public"]["Enums"]["application_status"]
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           application_id: string
@@ -373,6 +378,7 @@ export type Database = {
           submitted_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           budget_zmw?: number | null
           created_at?: string
@@ -446,19 +452,20 @@ export type Database = {
           actor_id: string | null
           actor_role: Database["public"]["Enums"]["user_role"] | null
           created_at: string
-          detail: Json
+          detail: NonNullable<Json>
           id: number
           institution_id: string | null
           outcome: string
           record_id: string | null
           record_type: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
           actor_role?: Database["public"]["Enums"]["user_role"] | null
           created_at?: string
-          detail?: Json
+          detail?: NonNullable<Json>
           id?: never
           institution_id?: string | null
           outcome?: string
@@ -470,7 +477,7 @@ export type Database = {
           actor_id?: string | null
           actor_role?: Database["public"]["Enums"]["user_role"] | null
           created_at?: string
-          detail?: Json
+          detail?: NonNullable<Json>
           id?: never
           institution_id?: string | null
           outcome?: string
@@ -492,6 +499,7 @@ export type Database = {
           state_changed_by: string | null
           state_note: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           held_for_application_id?: string | null
@@ -560,6 +568,7 @@ export type Database = {
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           bed_id: string
@@ -635,6 +644,7 @@ export type Database = {
           storage_path: string
           uploader_id: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           auto_checked_at?: string | null
@@ -726,6 +736,7 @@ export type Database = {
           name: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -749,6 +760,7 @@ export type Database = {
           listing_id: string
           partnered: boolean
         }
+        ComputedFields: never
         Insert: {
           distance_km: number
           institution_id: string
@@ -811,6 +823,7 @@ export type Database = {
           updated_at: string
           verification: Database["public"]["Enums"]["review_decision"]
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           area: string
@@ -902,6 +915,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           access_notes?: string | null
           assigned_to?: string | null
@@ -1005,6 +1019,7 @@ export type Database = {
           recipient_id: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           announcement_id?: string | null
           body?: string | null
@@ -1054,6 +1069,7 @@ export type Database = {
           updated_at: string
           verification: Database["public"]["Enums"]["review_decision"]
         }
+        ComputedFields: never
         Insert: {
           business_name: string
           contact_phone?: string | null
@@ -1099,6 +1115,7 @@ export type Database = {
           status_reason: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_zmw: number
           application_id: string
@@ -1189,6 +1206,7 @@ export type Database = {
           study_year: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           budget_zmw?: number | null
           created_at?: string
@@ -1250,6 +1268,7 @@ export type Database = {
           room_type: Database["public"]["Enums"]["room_type"]
           wing: string | null
         }
+        ComputedFields: never
         Insert: {
           capacity: number
           created_at?: string
@@ -1297,6 +1316,7 @@ export type Database = {
           listing_id: string
           student_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           listing_id: string
@@ -1337,6 +1357,7 @@ export type Database = {
           machine: string
           to_state: string
         }
+        ComputedFields: never
         Insert: {
           from_state: string
           machine: string
@@ -1359,6 +1380,7 @@ export type Database = {
           ticket_id: string
           to_status: Database["public"]["Enums"]["ticket_status"]
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           created_at?: string
@@ -1411,6 +1433,7 @@ export type Database = {
           type: Database["public"]["Enums"]["listing_type"] | null
           verification: Database["public"]["Enums"]["review_decision"] | null
         }
+        ComputedFields: never
         Relationships: []
       }
       private_application_inbox: {
@@ -1427,6 +1450,7 @@ export type Database = {
           status: Database["public"]["Enums"]["application_status"] | null
           submitted_at: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "applications_listing_id_fkey"
@@ -1464,11 +1488,12 @@ export type Database = {
         Args: { p_app: string; p_note: string }
         Returns: undefined
       }
+      activate_allocation_rule: { Args: { p_rule: string }; Returns: undefined }
       admin_of_hostel: { Args: { p: string }; Returns: boolean }
       admin_of_listing: { Args: { p: string }; Returns: boolean }
-      app_institution: { Args: never; Returns: string }
+      app_institution: { Args: Record<PropertyKey, never>; Returns: string }
       app_role: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["user_role"]
       }
       assign_ticket: {
@@ -1516,12 +1541,15 @@ export type Database = {
           room_number: string
         }[]
       }
-      email_verified: { Args: never; Returns: boolean }
-      escalate_overdue_tickets: { Args: never; Returns: number }
-      expire_holds: { Args: never; Returns: number }
-      is_sysadmin: { Args: never; Returns: boolean }
+      email_verified: { Args: Record<PropertyKey, never>; Returns: boolean }
+      escalate_overdue_tickets: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      expire_holds: { Args: Record<PropertyKey, never>; Returns: number }
+      is_sysadmin: { Args: Record<PropertyKey, never>; Returns: boolean }
       list_technicians: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           full_name: string
           id: string

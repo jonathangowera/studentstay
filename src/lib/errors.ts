@@ -48,6 +48,9 @@ export const MESSAGES: Record<string, string> = {
   NOT_UNIVERSITY: "Only university allocation applications can be matched.",
   APPLICATION_NOT_FOUND: "We could not find that application.",
   BAD_INPUT: GENERIC,
+  RULE_LOCKED: "This version is active or has been used for matching, so it cannot be changed. Copy it to a new version instead.",
+  RULE_NOT_FOUND: "We could not find that rule version.",
+  VERSION_TAKEN: "Someone saved a new version at the same moment. Nothing was saved. Please try again.",
 
   // App-level checks (not raised by the database)
   UNIVERSITY_APPLICATION_OPEN: "You already have an open university allocation application.",
@@ -85,6 +88,8 @@ const CONSTRAINT_CODES: Record<string, string> = {
   payments_one_successful_deposit: "ALREADY_PAID",
   // unique (listing_id, room_number) on rooms: Postgres names it rooms_listing_id_room_number_key
   rooms_listing_id_room_number_key: "ROOM_NUMBER_TAKEN",
+  // unique (institution_id, version) on allocation_rules: two administrators saving a new version at once
+  allocation_rules_institution_id_version_key: "VERSION_TAKEN",
 };
 
 /** "CODE: detail", or a message that is only "CODE" (some functions raise a bare code). */
