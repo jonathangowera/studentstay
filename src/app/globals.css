@@ -1344,6 +1344,16 @@ fieldset.field legend { font-weight: 600; font-size: 0.875rem; margin-bottom: 0.
 .doc-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; }
 .doc-h > div { min-width: 0; overflow-wrap: anywhere; }
 .upload { border-top: 1px solid var(--line); padding-top: 1rem; }
+
+/* Owner photo manager: a small preview beside the label and caption; stacks on narrow screens. */
+.photo-row { display: flex; gap: 0.9rem; align-items: flex-start; min-width: 0; }
+.photo-thumb { position: relative; flex: none; width: 10rem; aspect-ratio: 5/3; border-radius: var(--r2); overflow: hidden; background: var(--art-sky); display: grid; place-items: center; }
+.photo-thumb img { object-fit: cover; }
+.photo-info { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+@media (max-width: 30rem) {
+  .photo-row { flex-direction: column; }
+  .photo-row .photo-thumb { width: 100%; }
+}
 input[type="file"] { max-width: 100%; font: inherit; font-size: 0.875rem; }
 
 /* announcements: plain text with line breaks kept */
