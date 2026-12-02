@@ -1,52 +1,55 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
+import { ActivateRule } from "@/components/rules/ActivateRule";
+import { RuleDetails, RuleStatePill } from "@/components/rules/RuleDetails";
 import { ErrorNotice } from "@/components/ui/Callout";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { StatusPill } from "@/components/ui/StatusPill";
+import { Icon } from "@/components/ui/Icon";
+import { TableWrap } from "@/components/ui/TableWrap";
 import { reportError } from "@/lib/errors";
 import { formatDateTimeCAT } from "@/lib/format";
 import { TERM_MONTHS } from "@/lib/allocation/constants";
-import { constraintSwitches } from "@/lib/allocation/labels";
+import { weightsOf } from "@/lib/rules/weights";
 import { createClient } from "@/lib/supabase/server";
-import { rulesFor, type Rule } from "@/server/admin";
+import { ruleVersions, type RuleVersion } from "@/server/rules";
 import { requireRole } from "@/server/session";
-import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Allocation rules" };
 
+/** /admin/rules: every version for the administrator's institution, with New version, Edit, View, Copy and Activate. */
 export default async function AdminRules() {
   const session = await requireRole("university_admin", "/admin/rules");
   const instId = session.profile.institution_id;
 
-  let rules: Rule[] = [];
+  let rules: RuleVersion[] = [];
   let errorRef: string | null = null;
   if (instId) {
     try {
-      rules = await rulesFor(await createClient(), instId);
+      rules = await ruleVersions(await createClient(), instId);
     } catch (err) {
       unstable_rethrow(err);
       errorRef = reportError("load allocation rules", err).reference;
     }
   }
   const active = rules.find((r) => r.active) ?? null;
-  const weights = active
-    ? [
-        ["Room type", active.w_room_type],
-        ["Budget fit", active.w_budget],
-        ["Distance to campus", active.w_distance],
-        ["Facilities", active.w_facilities],
-        ["Availability confidence", active.w_availability],
-      ] as const
-    : [];
-  const total = weights.reduce((a, [, w]) => a + w, 0);
 
   return (
     <div className="stack">
       <div className="page-head">
         <div>
           <h1>Allocation rules</h1>
-          <p className="sub">Rules are versioned. This page is read only. Editing rules comes in a later release.</p>
+          <p className="sub">
+            Rules are versioned. A version that is active or has been used for matching cannot be changed. Copy it to a new version
+            instead.
+          </p>
         </div>
+        {instId && !errorRef ? (
+          <Link className="btn primary" href="/admin/rules/new">
+            <Icon name="plus" />
+            <span>New version</span>
+          </Link>
+        ) : null}
       </div>
 
       {!instId ? <ErrorNotice message="Your account is not linked to an institution yet." /> : null}
@@ -55,72 +58,28 @@ export default async function AdminRules() {
       {instId && !errorRef && !rules.length ? (
         <div className="card">
           <EmptyState as="h2" icon="list" title="Your institution has no allocation rule yet.">
-            Matching cannot run until there is an active rule.
+            Matching cannot run until there is an active rule. Create a version, then activate it.
           </EmptyState>
         </div>
       ) : null}
 
       {active ? (
-        <div className="split">
-          <section className="card" aria-labelledby="hc-h">
-            <div className="card-h">
-              <div>
-                <h2 id="hc-h">Hard eligibility constraints</h2>
-                <p className="sub">Rooms that fail any of these are excluded, with a reason. Shown, not editable.</p>
-              </div>
-            </div>
-            <div className="card-b">
-              <ul className="rule-list">
-                {constraintSwitches(active.hard_constraints).map((c) => (
-                  <li key={c.key}>
-                    <div>
-                      <b>{c.title}</b>
-                      <small>{c.text}</small>
-                    </div>
-                    {c.on ? <StatusPill tone="ok" icon="check-c" label="Enforced" /> : <StatusPill tone="mute" icon="pause" label="Switched off" />}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-          <section className="card" aria-labelledby="w-h">
-            <div className="card-h">
-              <div>
-                <h2 id="w-h">Preference weights</h2>
-                <p className="sub">
-                  {active.name}, version {active.version}. Used only to rank rooms that are already eligible.
-                </p>
-              </div>
-            </div>
-            <div className="card-b stack">
-              <ul className="scores">
-                {weights.map(([label, w]) => (
-                  <li className="score" key={label}>
-                    <span>{label}</span>
-                    <span className="bar" role="img" aria-label={`${label} weight ${w} of 100`}>
-                      <i style={{ width: `${w}%` }} />
-                    </span>
-                    <b aria-hidden="true">{w}</b>
-                  </li>
-                ))}
-              </ul>
-              <p className="muted" style={{ fontSize: ".8125rem" }}>
-                Weights total {total}. Availability confidence falls as the last update gets older: 7 days or less counts fully, 8 to 30
-                days reduces it, over 30 days reduces it further.
-              </p>
-              <p className="muted" style={{ fontSize: ".8125rem" }}>
-                Hostel prices are per term. They are converted to a monthly figure using {TERM_MONTHS} months before they are compared
-                with the budget.
-              </p>
-            </div>
-          </section>
-        </div>
+        <>
+          <p className="muted">
+            Active now: <b>{active.name}</b>, version {active.version}. Hostel prices are per term. They are converted to a monthly
+            figure using {TERM_MONTHS} months before they are compared with the budget.
+          </p>
+          <RuleDetails weights={weightsOf(active)} hard={active.hard_constraints} />
+        </>
       ) : null}
 
       {rules.length ? (
         <section className="card" aria-labelledby="v-h">
           <div className="card-h">
-            <h2 id="v-h">Versions</h2>
+            <div>
+              <h2 id="v-h">Versions</h2>
+              <p className="sub">Newest first. Times are Central Africa Time.</p>
+            </div>
           </div>
           <div className="card-b">
             <TableWrap label="Rule versions">
@@ -133,6 +92,7 @@ export default async function AdminRules() {
                     <th scope="col">Status</th>
                     <th scope="col">Created</th>
                     <th scope="col">Weights</th>
+                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -140,12 +100,37 @@ export default async function AdminRules() {
                     <tr key={r.id}>
                       <th scope="row">v{r.version}</th>
                       <td>{r.name}</td>
-                      <td>{r.active ? <StatusPill tone="ok" icon="check-c" label="Active" /> : <StatusPill tone="mute" icon="clock" label="Not active" />}</td>
+                      <td>
+                        <RuleStatePill state={r.state} runs={r.runs} />
+                        {r.state === "active" && r.runs > 0 ? <small className="block">Used by {r.runs} {r.runs === 1 ? "run" : "runs"}</small> : null}
+                      </td>
                       <td>
                         <time dateTime={r.created_at}>{formatDateTimeCAT(r.created_at)}</time>
                       </td>
                       <td>
+                        <span className="sr-only">Room type, budget, distance, facilities, availability: </span>
                         {r.w_room_type} / {r.w_budget} / {r.w_distance} / {r.w_facilities} / {r.w_availability}
+                      </td>
+                      <td>
+                        <div className="row">
+                          {r.state === "draft" ? (
+                            <Link className="btn sm" href={`/admin/rules/${r.id}`}>
+                              Edit<span className="sr-only"> version {r.version}</span>
+                            </Link>
+                          ) : (
+                            <>
+                              <Link className="btn sm" href={`/admin/rules/${r.id}`}>
+                                View<span className="sr-only"> version {r.version}</span>
+                              </Link>
+                              <Link className="btn sm" href={`/admin/rules/new?from=${r.id}`}>
+                                Copy to new version<span className="sr-only"> from version {r.version}</span>
+                              </Link>
+                            </>
+                          )}
+                          {!r.active ? (
+                            <ActivateRule ruleId={r.id} version={r.version} name={r.name} weights={weightsOf(r)} activeVersion={active?.version ?? null} size="sm" />
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
