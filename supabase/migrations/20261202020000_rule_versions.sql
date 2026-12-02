@@ -1,4 +1,4 @@
--- StudentStay: safe editing of allocation rules (review before applying; not applied yet)
+-- StudentStay: safe editing of allocation rules (applied to the live database on 2 Dec 2026)
 
 -- 1. A rule that is active, or that any matching run has used, cannot have its
 --    name, weights or constraints changed. Past recommendations keep the rule
