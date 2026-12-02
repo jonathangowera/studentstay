@@ -51,6 +51,7 @@ export const MESSAGES: Record<string, string> = {
   RULE_LOCKED: "This version is active or has been used for matching, so it cannot be changed. Copy it to a new version instead.",
   RULE_NOT_FOUND: "We could not find that rule version.",
   VERSION_TAKEN: "Someone saved a new version at the same moment. Nothing was saved. Please try again.",
+  PHOTO_LIMIT: "This property already has 10 photos. Delete one before adding another.",
 
   // App-level checks (not raised by the database)
   UNIVERSITY_APPLICATION_OPEN: "You already have an open university allocation application.",
