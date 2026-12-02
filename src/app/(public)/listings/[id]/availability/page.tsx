@@ -12,6 +12,7 @@ import { listingDetail } from "@/server/listings";
 import { openApplicationForPlace } from "@/server/applications";
 import { getViewer } from "@/server/viewer";
 import { createClient } from "@/lib/supabase/server";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export async function generateMetadata({ params }: PageProps<"/listings/[id]/availability">): Promise<Metadata> {
   const { id } = await params;
@@ -71,7 +72,7 @@ export default async function AvailabilityPage({ params }: PageProps<"/listings/
           </div>
           <div className="card-b">
             {types.length ? (
-              <div className="tbl-wrap">
+              <TableWrap label={`Room availability at ${name}`}>
                 <table className="tbl">
                   <caption className="sr-only">Room availability at {name}</caption>
                   <thead>
@@ -116,7 +117,7 @@ export default async function AvailabilityPage({ params }: PageProps<"/listings/
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             ) : (
               <p className="muted">No rooms are listed yet.</p>
             )}

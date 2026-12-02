@@ -10,6 +10,7 @@ import { PURPOSE_LABEL } from "@/lib/payments/labels";
 import { createClient } from "@/lib/supabase/server";
 import { myPayments, type StudentPayment } from "@/server/payments";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Your payments" };
 
@@ -41,7 +42,7 @@ export default async function PaymentsPage() {
             <h2 id="pay-h">Payments</h2>
           </div>
           <div className="card-b">
-            <div className="tbl-wrap">
+            <TableWrap label="Your payments">
               <table className="tbl">
                 <caption className="sr-only">Your payments, newest first</caption>
                 <thead>
@@ -80,7 +81,7 @@ export default async function PaymentsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </div>
         </section>
       ) : (

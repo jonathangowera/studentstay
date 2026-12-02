@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ownerPayments, type OwnerPayment } from "@/server/payments";
 import { requireRole } from "@/server/session";
 import { transitionsFor } from "@/server/tickets";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Payments" };
 
@@ -49,7 +50,7 @@ export default async function OwnerPaymentsPage() {
             </div>
           </div>
           <div className="card-b">
-            <div className="tbl-wrap">
+            <TableWrap label="Payments for your properties">
               <table className="tbl">
                 <caption className="sr-only">Payments for your properties, newest first</caption>
                 <thead>
@@ -98,7 +99,7 @@ export default async function OwnerPaymentsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </div>
         </section>
       ) : data ? (

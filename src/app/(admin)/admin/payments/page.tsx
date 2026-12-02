@@ -10,6 +10,7 @@ import { PAYMENT_STATUS, PAYMENT_STATUSES, PURPOSE_LABEL, isPaymentStatus } from
 import { createClient } from "@/lib/supabase/server";
 import { institutionPayments, type AdminPayment } from "@/server/payments";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Payments" };
 
@@ -64,7 +65,7 @@ export default async function AdminPayments({ searchParams }: PageProps<"/admin/
         payments.length ? (
           <section className="card" aria-label={`${label} payments`}>
             <div className="card-b">
-              <div className="tbl-wrap">
+              <TableWrap label={`${label} payments`}>
                 <table className="tbl">
                   <caption className="sr-only">{label} payments, newest first</caption>
                   <thead>
@@ -102,7 +103,7 @@ export default async function AdminPayments({ searchParams }: PageProps<"/admin/
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </div>
           </section>
         ) : (

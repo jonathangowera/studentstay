@@ -13,6 +13,7 @@ import { MAX_COMPARE, compareHref, lowestPriceIds, nearestIds, parseCompareIds }
 import { GENDER_LABEL, ROOM_TYPE_LABEL, distanceEntries, institutionShortName } from "@/lib/listings/labels";
 import type { RoomTypeRange } from "@/lib/listings/rooms";
 import { cardsByIds, institutions, roomTypesFor, type Institution, type ListingCardData } from "@/server/listings";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Compare places" };
 
@@ -105,7 +106,7 @@ export default async function ComparePage({ searchParams }: PageProps<"/compare"
             </form>
 
             <div className="card">
-              <div className="tbl-wrap">
+              <TableWrap label={`Comparison of ${rows.length} places`}>
                 <table className="tbl cmp-tbl">
                   <caption className="sr-only">Comparison of {rows.length} places</caption>
                   <thead>
@@ -242,7 +243,7 @@ export default async function ComparePage({ searchParams }: PageProps<"/compare"
                     </tr>
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </div>
             <p className="muted" style={{ fontSize: ".8125rem" }}>
               Hostel prices are per term. Other prices are per month. Verification is not a guarantee.

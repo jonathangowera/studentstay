@@ -11,6 +11,7 @@ import { countBy, dueState, isOpenTicket, sortQueue, type TicketStatus } from "@
 import { createClient } from "@/lib/supabase/server";
 import { technicianTickets, type QueueTicket } from "@/server/tickets";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "My jobs" };
 
@@ -117,7 +118,7 @@ export default async function TechnicianHome(props: PageProps<"/technician">) {
             </div>
             <div className="card-b">
               {open.length ? (
-                <div className="tbl-wrap">
+                <TableWrap label="Open repair requests assigned to you">
                   <table className="tbl">
                     <caption className="sr-only">Open repair requests assigned to you</caption>
                     <thead>
@@ -163,7 +164,7 @@ export default async function TechnicianHome(props: PageProps<"/technician">) {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               ) : (
                 <EmptyState icon="check-c" title="No open jobs.">
                   Jobs appear here when an owner or administrator assigns a repair request to you.

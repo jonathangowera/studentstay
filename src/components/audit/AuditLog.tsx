@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
 import type { Session } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 const SCOPE_TEXT = {
   owner: "Actions you have taken.",
@@ -102,7 +103,7 @@ export async function AuditLog({ session, scope, page, basePath }: { session: Se
               )}
             </EmptyState>
           ) : (
-            <div className="tbl-wrap" tabIndex={0} role="region" aria-labelledby="audit-h">
+            <TableWrap label={`Audit log, page ${page} of ${pages}`}>
               <table className="tbl">
                 <caption className="sr-only">
                   Audit log, page {page} of {pages}
@@ -141,7 +142,7 @@ export async function AuditLog({ session, scope, page, basePath }: { session: Se
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </div>
         {total > AUDIT_PAGE_SIZE ? (

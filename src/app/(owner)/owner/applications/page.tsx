@@ -10,6 +10,7 @@ import { ROOM_TYPE_LABEL } from "@/lib/listings/labels";
 import { createClient } from "@/lib/supabase/server";
 import { inbox, ownerBusinesses, ownerListings, type InboxRow } from "@/server/owner";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Private applications" };
 
@@ -64,7 +65,7 @@ export default async function OwnerApplications() {
           </div>
           <div className="card-b">
             {rows.length ? (
-              <div className="tbl-wrap">
+              <TableWrap label="Private applications">
                 <table className="tbl">
                   <caption className="sr-only">Private applications to your properties</caption>
                   <thead>
@@ -108,7 +109,7 @@ export default async function OwnerApplications() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             ) : (
               <EmptyState icon="file" title="No private applications yet.">
                 When a student applies to one of your properties, the application appears here.

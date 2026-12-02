@@ -9,6 +9,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { duePill, priorityPill, ticketStatusPill, type DueState, type TicketPriority, type TicketStatus } from "@/lib/tickets/labels";
 import { NOTE_MAX } from "@/lib/transitions";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export type BoardRow = {
   id: string;
@@ -59,7 +60,7 @@ export function TicketBoard({ rows, technicians, from }: { rows: BoardRow[]; tec
   return (
     <div className="stack">
       {state.status === "success" && state.message ? <Callout tone="ok" title={state.message} role="status" /> : null}
-      <div className="tbl-wrap">
+      <TableWrap label="Repair requests">
         <table className="tbl">
           <caption className="sr-only">Repair requests</caption>
           <thead>
@@ -120,7 +121,7 @@ export function TicketBoard({ rows, technicians, from }: { rows: BoardRow[]; tec
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
 
       <dialog
         ref={dialog}

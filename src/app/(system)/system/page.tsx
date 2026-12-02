@@ -18,6 +18,7 @@ import { TICKET_STATUSES } from "@/lib/tickets/labels";
 import { createClient } from "@/lib/supabase/server";
 import { latestAudit, systemCounts, type AuditRow, type SystemCounts } from "@/server/system";
 import { requireRole } from "@/server/session";
+import { TableWrap } from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = { title: "Platform overview" };
 
@@ -25,7 +26,7 @@ const VERIFICATION_KEY = { "Verified listing information": "verified", "Verifica
 
 function CountTable({ caption, head, rows }: { caption: string; head: string; rows: { key: string; label: React.ReactNode; n: number }[] }) {
   return (
-    <div className="tbl-wrap">
+    <TableWrap label={caption}>
       <table className="tbl small">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -45,7 +46,7 @@ function CountTable({ caption, head, rows }: { caption: string; head: string; ro
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 
@@ -184,7 +185,7 @@ export default async function SystemHome(props: PageProps<"/system">) {
             </div>
             <div className="card-b">
               {audit.length ? (
-                <div className="tbl-wrap">
+                <TableWrap label="Recent audit events">
                   <table className="tbl">
                     <caption className="sr-only">The 10 most recent audit events</caption>
                     <thead>
@@ -211,7 +212,7 @@ export default async function SystemHome(props: PageProps<"/system">) {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               ) : (
                 <p className="muted">No activity recorded yet.</p>
               )}
