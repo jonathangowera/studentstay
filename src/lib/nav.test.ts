@@ -23,6 +23,13 @@ describe("navigation", () => {
     expect(NAV.system_admin).toContainEqual({ href: "/system/announcements", label: "Announcements" });
   });
 
+  it("has Notifications for every role", () => {
+    const homes = { student: "/student", owner: "/owner", university_admin: "/admin", technician: "/technician", system_admin: "/system" } as const;
+    for (const [role, home] of Object.entries(homes)) {
+      expect(NAV[role as keyof typeof homes]).toContainEqual({ href: `${home}/notifications`, label: "Notifications" });
+    }
+  });
+
   it("keeps every link inside the role's own area", () => {
     for (const [role, items] of Object.entries(NAV)) {
       const prefix = { student: "/student", owner: "/owner", university_admin: "/admin", technician: "/technician", system_admin: "/system" }[role];

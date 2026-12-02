@@ -23,6 +23,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/owner/tickets", label: "Maintenance" },
     { href: "/owner/payments", label: "Payments" },
     { href: "/owner/announcements", label: "Announcements" },
+    { href: "/owner/notifications", label: "Notifications" },
     { href: "/owner/profile", label: "Profile" },
     { href: "/owner/audit", label: "Audit log" },
   ],
@@ -32,6 +33,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/bookings", label: "Bookings" },
     { href: "/admin/documents", label: "Documents" },
     { href: "/admin/announcements", label: "Announcements" },
+    { href: "/admin/notifications", label: "Notifications" },
     { href: "/admin/rules", label: "Allocation rules" },
     { href: "/admin/tickets", label: "Maintenance" },
     { href: "/admin/profile", label: "Profile" },
@@ -39,6 +41,7 @@ export const NAV: Record<Role, NavItem[]> = {
   ],
   technician: [
     { href: "/technician", label: "Home" },
+    { href: "/technician/notifications", label: "Notifications" },
     { href: "/technician/profile", label: "Profile" },
   ],
   system_admin: [
@@ -46,6 +49,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/system/listings", label: "Listings" },
     { href: "/system/users", label: "Users" },
     { href: "/system/announcements", label: "Announcements" },
+    { href: "/system/notifications", label: "Notifications" },
     { href: "/system/profile", label: "Profile" },
     { href: "/system/audit", label: "Audit log" },
   ],
