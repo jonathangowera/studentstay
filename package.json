@@ -10,7 +10,8 @@
     "test": "vitest run",
     "e2e": "playwright test --project=desktop --project=mobile",
     "e2e:ui": "playwright test --ui --project=desktop --project=mobile",
-    "e2e:writes": "playwright test --project=writes --workers=1"
+    "e2e:writes": "playwright test --project=writes --workers=1",
+    "e2e:session": "playwright test --project=session"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
