@@ -33,13 +33,16 @@ export const REVIEW_DECISIONS: readonly ReviewDecision[] = ["pending", "verified
 const DECISION_BADGE: Record<ReviewDecision, Badge> = {
   pending: { label: "Verification pending", tone: "warn", icon: "clock" },
   verified: { label: "Verified", tone: "ok", icon: "shield-check" },
-  resubmission_required: { label: "Upload again", tone: "bad", icon: "alert" },
+  resubmission_required: { label: "Resubmission required", tone: "bad", icon: "alert" },
   requires_review: { label: "Requires review", tone: "bad", icon: "alert" },
 };
 
 export function decisionBadge(d: ReviewDecision | string | null | undefined): Badge {
   return DECISION_BADGE[d as ReviewDecision] ?? DECISION_BADGE.pending;
 }
+
+/** The reviewer's note: at most this many characters. */
+export const REVIEW_NOTE_MAX = 500;
 
 /** The choices in the review dialog. A note is required for the last two. */
 export const DECISION_CHOICE: Record<ReviewDecision, { label: string; hint: string; note: "optional" | "required" }> = {

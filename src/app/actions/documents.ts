@@ -8,11 +8,12 @@ import { reportError } from "@/lib/errors";
 import type { FieldErrors } from "@/lib/validation";
 import { CLOSED_STATUSES } from "@/lib/applications/status";
 import { checkFile, sniffMime, storagePath } from "@/lib/documents/files";
-import { isDocumentKind, kindsFor } from "@/lib/documents/labels";
+import { DECISION_CHOICE, REVIEW_NOTE_MAX, decisionBadge, isDocumentKind, isReviewDecision, kindsFor, type ReviewDecision } from "@/lib/documents/labels";
 import { documentMessage, storageErrorCode } from "@/lib/documents/messages";
 import { signedDocumentUrl } from "@/server/documents";
 import { ownerListingIds } from "@/server/owner";
 import { requireRole } from "@/server/session";
+import { managedListings } from "@/server/tickets";
 
 /**
  * Uploading and viewing documents. The browser never writes to storage: the file comes to this server action, is
@@ -127,4 +128,66 @@ export async function viewDocumentAction(documentId: string): Promise<ViewResult
     const f = reportError("view document", err);
     return { ok: false, message: documentMessage("VIEW_FAILED"), errorRef: f.reference };
   }
+}
+
+
+/**
+ * Review one document: only review_decision and reviewer_note, guarded on the decision that was read, so a review
+ * made in the meantime is never overwritten. University administrators only, and only documents of their
+ * institution's applications or ownership proofs on its hostels and partnered listings. The database sets the
+ * reviewer and time; verifying an ownership proof also sets the property's public badge (sync_listing_verification).
+ */
+export async function reviewDocumentAction(_prev: DocumentState, form: FormData): Promise<DocumentState> {
+  const session = await requireRole("university_admin", "/admin/documents");
+  const documentId = text(form, "document_id");
+  const decision = text(form, "decision");
+  const note = text(form, "note");
+  if (!UUID.test(documentId) || !isReviewDecision(decision)) return refused("BAD_INPUT");
+  if (note.length > REVIEW_NOTE_MAX) return { status: "error", message: `Use ${REVIEW_NOTE_MAX} characters or fewer.`, fieldErrors: { note: `Use ${REVIEW_NOTE_MAX} characters or fewer.` } };
+  if (DECISION_CHOICE[decision].note === "required" && !note) return refused("NOTE_REQUIRED", "note");
+  const institutionId = session.profile.institution_id;
+  if (!institutionId) return refused("REVIEW_NOT_ALLOWED");
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("documents")
+      .select("id, kind, review_decision, listing_id, applications(institution_id)")
+      .eq("id", documentId)
+      .maybeSingle();
+    if (error) throw error;
+    const doc = data as unknown as {
+      id: string;
+      kind: string;
+      review_decision: ReviewDecision;
+      listing_id: string | null;
+      applications: { institution_id: string | null } | null;
+    } | null;
+    if (!doc) return refused("DOCUMENT_NOT_FOUND");
+    const onApplication = doc.applications?.institution_id === institutionId;
+    const onProperty =
+      doc.kind === "ownership_proof" &&
+      !!doc.listing_id &&
+      (await managedListings(supabase, { role: "university_admin", userId: session.userId, institutionId })).some((l) => l.id === doc.listing_id);
+    if (!onApplication && !onProperty) return refused("REVIEW_NOT_ALLOWED");
+
+    const { data: updated, error: updateError } = await supabase
+      .from("documents")
+      .update({ review_decision: decision, reviewer_note: note || null })
+      .eq("id", doc.id)
+      .eq("review_decision", doc.review_decision)
+      .select("id");
+    if (updateError) {
+      const f = reportError("review document", updateError);
+      return { status: "error", code: f.code, message: documentMessage(f.code), errorRef: f.reference };
+    }
+    if (!updated?.length) return refused("STATE_CHANGED");
+  } catch (err) {
+    unstable_rethrow(err);
+    const f = reportError("review document", err);
+    return { status: "error", code: f.code, message: documentMessage(f.code), errorRef: f.reference };
+  }
+  revalidatePath("/admin/documents");
+  revalidatePath("/student", "layout");
+  revalidatePath("/owner", "layout");
+  return { status: "success", message: `Saved: ${decisionBadge(decision).label}.` };
 }

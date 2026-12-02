@@ -8,7 +8,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const current: { client: unknown } = { client: null };
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => current.client }));
 
-import { uploadDocumentAction, viewDocumentAction } from "./documents";
+import { reviewDocumentAction, uploadDocumentAction, viewDocumentAction } from "./documents";
 
 const APP = "11111111-1111-4111-8111-111111111111";
 const LISTING = "77777777-7777-4777-8777-777777777777";
@@ -226,6 +226,106 @@ describe("viewDocumentAction", () => {
   it("refuses a bad id without reading", async () => {
     const fake = signIn("student");
     expect((await viewDocumentAction("nope")).ok).toBe(false);
+    expect(fake.dataCalls()).toEqual([]);
+  });
+});
+
+describe("reviewDocumentAction", () => {
+  const INST = "44444444-4444-4444-8444-444444444444";
+  const HOSTEL = "75757575-7575-4757-8757-757575757575";
+  type Review = { decision?: string; doc?: Record<string, unknown> | null; updated?: boolean; updateError?: unknown; institution?: string | null };
+
+  function admin(r: Review = {}) {
+    const fake = fakeSupabase(
+      "university_admin",
+      (c: Call) => {
+        if (c.table === "documents" && c.op === "update") return r.updateError ? { error: r.updateError } : { data: r.updated === false ? [] : [{ id: DOC }] };
+        if (c.table === "documents")
+          return {
+            data:
+              r.doc === null
+                ? null
+                : { id: DOC, kind: "national_id", review_decision: r.decision ?? "pending", listing_id: null, applications: { institution_id: INST }, ...(r.doc ?? {}) },
+          };
+        if (c.table === "listing_distances") return { data: [] };
+        if (c.table === "listings") return { data: [{ id: HOSTEL, name: "Mumuni Hostel" }] };
+        return undefined;
+      },
+      { institution_id: r.institution === undefined ? INST : r.institution },
+    );
+    current.client = fake.client;
+    return fake;
+  }
+  const review = (fields: Record<string, string>) =>
+    reviewDocumentAction(idle, form({ document_id: DOC, ...fields })).catch((e: unknown) => e) as Promise<{ status: string; code?: string; message?: string; fieldErrors?: Record<string, string> }>;
+  const update = (fake: ReturnType<typeof admin>) => fake.calls.find((c) => c.table === "documents" && c.op === "update");
+
+  it.each<Role>(["student", "owner", "technician", "system_admin"])("refuses a %s before any data is read", async (role) => {
+    const fake = signIn(role);
+    expect(redirectTarget(await review({ decision: "verified" }))).toBe("/no-access");
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("sends a signed-out visitor to sign in", async () => {
+    const fake = signIn(null);
+    expect(redirectTarget(await review({ decision: "verified" }))).toMatch(/^\/sign-in/);
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("updates only the decision and note, guarded on the decision read", async () => {
+    const fake = admin();
+    expect(await review({ decision: "verified", note: "" })).toEqual({ status: "success", message: "Saved: Verified." });
+    const u = update(fake);
+    expect(u?.payload).toEqual({ review_decision: "verified", reviewer_note: null });
+    expect(u?.filters).toEqual([`eq:"id","${DOC}"`, `eq:"review_decision","pending"`]);
+  });
+
+  it.each(["resubmission_required", "requires_review"])("needs a note for %s, before reading anything", async (decision) => {
+    const fake = admin();
+    const out = await review({ decision });
+    expect(out.fieldErrors?.note).toBe(documentMessage("NOTE_REQUIRED"));
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("saves the note with Ask to upload again", async () => {
+    const fake = admin({ decision: "verified" });
+    await review({ decision: "resubmission_required", note: "The photo is blurred." });
+    expect(update(fake)?.payload).toEqual({ review_decision: "resubmission_required", reviewer_note: "The photo is blurred." });
+    expect(update(fake)?.filters).toContain(`eq:"review_decision","verified"`);
+  });
+
+  it("reports a review made in the meantime", async () => {
+    admin({ updated: false });
+    expect((await review({ decision: "verified" })).code).toBe("STATE_CHANGED");
+  });
+
+  it("refuses another institution's document", async () => {
+    const fake = admin({ doc: { applications: { institution_id: "elsewhere" } } });
+    expect((await review({ decision: "verified" })).code).toBe("REVIEW_NOT_ALLOWED");
+    expect(update(fake)).toBeUndefined();
+  });
+
+  it("allows an ownership proof on a hostel or partnered listing, and refuses one elsewhere", async () => {
+    let fake = admin({ doc: { kind: "ownership_proof", listing_id: HOSTEL, applications: null } });
+    expect((await review({ decision: "verified" })).status).toBe("success");
+    expect(update(fake)).toBeDefined();
+    fake = admin({ doc: { kind: "ownership_proof", listing_id: "74747474-7474-4747-8747-747474747474", applications: null } });
+    expect((await review({ decision: "verified" })).code).toBe("REVIEW_NOT_ALLOWED");
+    expect(update(fake)).toBeUndefined();
+  });
+
+  it("refuses an administrator with no institution, and an unknown document", async () => {
+    let fake = admin({ institution: null });
+    expect((await review({ decision: "verified" })).code).toBe("REVIEW_NOT_ALLOWED");
+    expect(fake.dataCalls()).toEqual([]);
+    fake = admin({ doc: null });
+    expect((await review({ decision: "verified" })).code).toBe("DOCUMENT_NOT_FOUND");
+    expect(update(fake)).toBeUndefined();
+  });
+
+  it("refuses an unknown decision", async () => {
+    const fake = admin();
+    expect((await review({ decision: "approved" })).code).toBe("BAD_INPUT");
     expect(fake.dataCalls()).toEqual([]);
   });
 });
