@@ -4,6 +4,7 @@ import { AuthView } from "@/components/auth/AuthView";
 import { Callout } from "@/components/ui/Callout";
 import { ROLE_HOME, ROLE_LABEL, safeNextPath } from "@/lib/auth/roles";
 import { getSession } from "@/server/session";
+import { END_MESSAGES, isEndReason } from "@/lib/session/messages";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -16,6 +17,7 @@ export default async function SignInPage(props: PageProps<"/sign-in">) {
   const next = safeNextPath(first(params.next));
   const session = await getSession();
 
+  const reason = first(params.reason);
   let notice: React.ReactNode = null;
   if (session) {
     notice = (
@@ -29,6 +31,9 @@ export default async function SignInPage(props: PageProps<"/sign-in">) {
         Sign in below, or ask for a new link with Forgot password.
       </Callout>
     );
+  } else if (isEndReason(reason)) {
+    // The app signed the person out (session limits). Plain words; `next` still brings them back afterwards.
+    notice = <Callout tone={reason === "invalid" ? "info" : "warn"} title={END_MESSAGES[reason]} role="status" />;
   } else if (first(params.signed_out)) {
     notice = <Callout tone="ok" title="You have signed out." role="status" />;
   } else if (next) {

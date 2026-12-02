@@ -29,5 +29,25 @@ export async function updateSession(request: NextRequest) {
 
   // Do not put code between createServerClient and getClaims: it can sign people out at random.
   const { data } = await supabase.auth.getClaims();
-  return { response: () => response, signedIn: Boolean(data?.claims?.sub) };
+  const claims = data?.claims?.sub ? data.claims : null;
+
+  /**
+   * Ends this session (session expiry): revokes it at Supabase (scope "local": this browser only) and clears the
+   * auth cookies on the response. If Supabase cannot be reached, the cookies are still cleared here.
+   */
+  async function signOut(): Promise<void> {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) console.error("[session] sign out at Supabase failed; clearing the auth cookies only:", error.message);
+    request.cookies
+      .getAll()
+      .filter((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
+      .forEach((c) => response.cookies.set(c.name, "", { path: "/", maxAge: 0 }));
+  }
+
+  return {
+    response: () => response,
+    signedIn: Boolean(claims),
+    claims: claims ? { sessionId: typeof claims.session_id === "string" ? claims.session_id : null, amr: claims.amr } : null,
+    signOut,
+  };
 }

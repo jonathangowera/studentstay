@@ -45,14 +45,17 @@ export default defineConfig({
     // successful. A retry only signs in again; it changes no data.
     { name: "setup", testMatch: /auth\.setup\.ts/, fullyParallel: false, retries: 1, use: desktop },
     // Read-only tests at 1440px and at 360px.
-    { name: "desktop", testMatch: /\.spec\.ts$/, testIgnore: /\.writes\.spec\.ts$/, dependencies: ["setup"], use: desktop },
+    { name: "desktop", testMatch: /\.spec\.ts$/, testIgnore: [/\.writes\.spec\.ts$/, /session\.spec\.ts$/], dependencies: ["setup"], use: desktop },
     {
       name: "mobile",
       testMatch: /\.spec\.ts$/,
-      testIgnore: /\.writes\.spec\.ts$/,
+      testIgnore: [/\.writes\.spec\.ts$/, /session\.spec\.ts$/],
       dependencies: ["setup"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 360, height: 800 } },
     },
+    // Session limits (npm run e2e:session). Its own project so the normal suite is not slowed down. Each test signs in
+    // itself and ends only its own session, so it does not need or touch the saved sessions. Changes no data.
+    { name: "session", testMatch: /session\.spec\.ts$/, fullyParallel: false, use: desktop },
     // CHANGES LIVE DEMO DATA. Its tests skip themselves unless E2E_ALLOW_WRITES=1. Run only with npm run e2e:writes.
     { name: "writes", testMatch: /\.writes\.spec\.ts$/, dependencies: ["setup"], fullyParallel: false, use: desktop },
   ],

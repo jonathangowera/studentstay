@@ -20,6 +20,7 @@ Copy `.env.e2e.example` to `.env.e2e` and fill it in. `.env.e2e` is git-ignored.
 | `E2E_BASE_URL` | No | Where the app runs. Default `http://localhost:3000`. For a localhost address, Playwright builds the app and starts it with `npm run build && npm run start`, or reuses a server that is already running on that address. |
 | `E2E_DEV` | No | Leave empty. `1` makes Playwright start `npm run dev` instead of a production build. The dev server is much slower, so expect time-outs on busy pages. |
 | `E2E_ALLOW_WRITES` | No | Leave empty. `1` lets the writes project change data (see below). |
+| `SESSION_SECRET` | For a local build, and for one session test | The same value as in `.env.local`. A local e2e run uses a production build, which rejects every signed-in session without it (every test then lands on `/sign-in?reason=invalid`). The session tests also use it to sign a test cookie; without it that test is skipped. Never print it. |
 | `E2E_STUDENT_EMAIL`, `E2E_OWNER_EMAIL`, `E2E_ADMIN_EMAIL`, `E2E_TECHNICIAN_EMAIL`, `E2E_SYSTEM_EMAIL` | No | Defaults: `natasha.mwale@example.com`, `rachael.musongo@example.com`, `johnson.kawemba@example.com`, `joseph.sakala@example.com`, `platform.admin@example.com`. |
 
 PowerShell, for this window only, without the password showing on screen or in the command history:
@@ -34,6 +35,7 @@ The first time, install the browser: `npx playwright install chromium`.
 |---|---|---|
 | `npm run e2e` | The `setup` step, then every read-only test in the `desktop` (1440px) and `mobile` (360px) projects, on 2 workers | No |
 | `npm run e2e:ui` | The same tests in Playwright's interactive window | No |
+| `npm run e2e:session` | The `session` project: session limits and the warning dialog (`e2e/session.spec.ts`). Each test signs in as the student through the form, in its own browser, and ends only that session | No |
 | `npm run e2e:writes` | The `setup` step, then the `writes` project, one test at a time. Its tests skip themselves unless `E2E_ALLOW_WRITES=1` | **Yes, when `E2E_ALLOW_WRITES=1`** |
 
 The first run builds the app, which takes a few minutes (Playwright waits up to 6 minutes for the server). The server is reused only when it is already running: if `npm run dev` is running on port 3000, the tests use it, so stop it first to test the production build. After you change the code, stop any running server so the next run builds again.
@@ -43,12 +45,17 @@ Each test has 30 seconds, and each check waits up to 15 seconds. If a page needs
 Results: the list in the terminal, and an HTML report in `playwright-report/` (`npx playwright show-report`). Traces and screenshots of failed tests go to `test-results/`. Both folders are git-ignored.
 
 ### 3. What the projects do
-- `setup` (`e2e/auth.setup.ts`): signs in each of the five roles once through the real sign-in form and saves the session in `e2e/.auth/<role>.json` (git-ignored). Those files hold live session cookies: do not share them.
+- `setup` (`e2e/auth.setup.ts`): signs in each of the five roles once through the real sign-in form and saves the session in `e2e/.auth/<role>.json` (git-ignored). Those files hold live session cookies: do not share them. The session-limit cookie `ss_activity` is left out of the saved files, so each test starts a fresh idle clock (the app does this for a valid session with no cookie). A long run therefore never reaches the 30-minute idle limit; the 12 hours count from each run's sign-in.
 - `desktop` and `mobile` run the same read-only tests at two widths. They only open pages, tick filters, and open and close dialogs. They never confirm anything.
   - Smoke (`public.spec.ts`, `student.spec.ts`, `owner.spec.ts`, `admin.spec.ts`, `technician.spec.ts`, `system.spec.ts`): each page loads with no error page, no "We could not load" notice, no not-found page and a visible h1. The public tests also check the type and budget filters, and that Riverside Hall is listed under a monthly budget of one fifth of its cheapest term price (and not under K1 less).
   - Access (`access.spec.ts`): signed out, every protected page goes to sign in with the page in `next`. Each role lands on `/no-access` or sign in for the other roles' home pages.
   - Accessibility (`a11y.spec.ts`): axe with the WCAG 2.0 and 2.1 A and AA tags on every smoke-test page, at both widths. It fails on a serious or critical violation and lists the rule and the elements. Each page must have exactly one h1. At 360px the page must not scroll sideways.
   - Dialogs (`dialogs.spec.ts`): Withdraw (tracker for APP-2026-0412), Pay (`/student/pay/APP-2026-0412`) and Assign (`/owner/tickets`). Each opens with Enter on its focused button, focus moves inside, Escape closes it and focus returns to the button. When a button is not on the page for the current data (for example, APP-2026-0412 has nothing to pay), the test is skipped and says why.
+- `session` (`session.spec.ts`, only with `npm run e2e:session`), at 1440px, plus the warning at 360px:
+  - Sign-in sets `ss_activity`: HTTP-only, Lax, Secure (except with `E2E_DEV=1` on http), lasting 12 hours, not readable from page scripts.
+  - With `SESSION_SECRET`: a correctly signed cookie with the last activity 31 minutes ago sends the next request to `/sign-in?reason=idle&next=%2Fstudent%2Fapplications`, and the session has really ended.
+  - A forged cookie gives `/sign-in?reason=invalid` and "Please sign in again.". A deleted cookie gets a fresh one, with no sign-out.
+  - The warning, with Playwright's fake clock in the browser only (the server keeps 30 minutes): it opens 2 minutes before the limit with focus on "Stay signed in", the countdown moves, axe passes and nothing scrolls sideways at 360px, Escape does not close it, "Stay signed in" closes it and returns focus, and at zero the browser goes to `/sign-in?reason=idle`. It never presses "Sign out now", which would end the student's sessions everywhere, including the saved one.
 - `writes` (`*.writes.spec.ts`), only with `E2E_ALLOW_WRITES=1`. Every test title starts with "CHANGES LIVE DATA" and says what it changes.
   - `flow.writes.spec.ts`: Johnson approves APP-2026-0412, Natasha pays the simulated deposit by Card, the receipt shows, and a second attempt shows "This deposit is already paid". It first checks that APP-2026-0412 is still waiting for approval, and skips with a message if not.
 
@@ -105,6 +112,19 @@ Use only invented pictures: a drawing of a building, a plain coloured square, or
 9. Sign out (anonymous visitor). If the property is published: on `/listings` its card shows the cover photo; other cards keep the illustration. Open the property page: the gallery shows the cover first, with the caption as a label. Press Tab to Next photo and press Enter, then Previous photo and Space: "Photo 2 of N" changes and is read out by a screen reader. Narrow the window to 360px: nothing scrolls sideways and the page does not jump when a photo loads. A draft property is not on `/listings` at all.
 10. Sign in as `platform.admin@example.com` and open `/system/listings`. Each listing shows its photo count and a small cover preview; published ones have View public page.
 11. Clean up: delete the test photos as rachael, so the demo data is as before.
+
+### Session limits (manual)
+Needs `SESSION_SECRET` in `.env.local` (and the same kind of value in Vercel for a deployed check). Nothing here changes data.
+1. Sign in as `natasha.mwale@example.com`. In the browser's developer tools (Application, Cookies) `ss_activity` is there, HTTP-only, with an expiry about 12 hours away. Close the browser completely and open the site again: you are still signed in, and the cookie is still there.
+2. Leave the tab alone. To avoid waiting 28 minutes, set `SESSION_IDLE_MINUTES=5` in `.env.local` and restart `npm run dev` (put it back afterwards). About 3 minutes after the page loaded (2 minutes before the limit, counted from a minute before the load) the dialog "You will be signed out soon" opens with focus on "Stay signed in" and a countdown. A screen reader hears the time left every 30 seconds, then every 10.
+3. Press Escape: the dialog stays and focus stays on "Stay signed in". Press "Stay signed in": the dialog closes and focus returns to where it was.
+4. Wait for the warning again and let it reach zero: you land on `/sign-in` with "You were signed out because you were inactive." Sign in: you go back to the page you were on.
+5. Sign in again and leave the tab in the background (or close the laptop lid) for longer than the limit. Come back and click a link: you go to `/sign-in?reason=idle` with the page in `next`.
+6. Open two tabs. Keep working in one; the other must not warn while you do.
+7. In developer tools, change one digit of the `ss_activity` value and reload: `/sign-in?reason=invalid`, "Please sign in again.". Sign in, then delete the cookie instead and reload: you stay signed in and a new cookie appears.
+8. Press Sign out in the header: `ss_activity` is gone.
+9. The 12-hour limit: with `SESSION_MAX_HOURS=1`, keep using the site for an hour; the next page after that goes to `/sign-in?reason=max` ("Your session ended. Please sign in again.").
+10. Production safety: on a Preview deployment without `SESSION_SECRET`, signing in lands on "Please sign in again." and the Vercel log shows "A signed-in session was rejected because SESSION_SECRET is missing". Add the secret and redeploy.
 
 ### Warning: the writes project changes the live demo data
 There is one Supabase project, and the end-to-end tests use it. `npm run e2e:writes` with `E2E_ALLOW_WRITES=1` really approves APP-2026-0412, creates a booking and records a simulated deposit payment. The app cannot undo this. Putting the demo data back needs SQL by the project owner. Run it only when the team agrees, and tell the team afterwards. Never set `E2E_ALLOW_WRITES=1` in `.env.e2e` for everyday use.

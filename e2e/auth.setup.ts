@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { test as setup, expect } from "@playwright/test";
 import { ACCOUNTS, NO_PASSWORD_MESSAGE, PASSWORD, ROLES, authFile } from "./env";
 
@@ -49,6 +49,12 @@ for (const role of ROLES) {
     });
     await setup.step(`save ${authFile(role)}`, async () => {
       await page.context().storageState({ path: authFile(role) });
+      // Leave out the session-limit cookie (ss_activity). Each test then starts a fresh idle clock, as the app does
+      // for a valid session without one. A saved one would reach the 30-minute idle limit during a long run, and the
+      // sign-out that follows would end the shared saved session for every later test.
+      const state = JSON.parse(readFileSync(authFile(role), "utf8")) as { cookies: { name: string }[] };
+      state.cookies = state.cookies.filter((c) => c.name !== "ss_activity");
+      writeFileSync(authFile(role), JSON.stringify(state, null, 2));
     });
   });
 }

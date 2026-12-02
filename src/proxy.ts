@@ -2,13 +2,66 @@ import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 import { isProtectedPath, signInUrlFor } from "@/lib/auth/roles";
 import { canonicalListingsUrl } from "@/lib/listings/filters";
+import { ACTIVITY_COOKIE, ACTIVITY_PATH, activityCookieOptions, clearedActivityCookie, readActivity, signActivity } from "@/lib/session/cookie";
+import { authTimeFromAmr, decide, endReason } from "@/lib/session/decide";
+import { endedSignInUrl } from "@/lib/session/messages";
+import { sessionConfig } from "@/server/session-config";
 
-// TODO(OD-04): session expiry (staff 30 minutes, students 12 hours) is not enforced.
-// It needs Supabase Pro (one project-wide inactivity timeout) or a decision on server-side enforcement.
-// See "Sessions" in docs/database-reference.md.
-export async function proxy(request: NextRequest) {
-  const { response, signedIn } = await updateSession(request);
+type Session = Awaited<ReturnType<typeof updateSession>>;
+
+/**
+ * Session limits (OD-04, decided: 30 minutes idle, 12 hours at most, for everyone). Only for signed-in people, and
+ * with no database call: the times are in the signed ss_activity cookie and the Supabase token. Returns the response
+ * that ends the session, or null to carry on (with the cookie rewritten on the session response when due).
+ */
+async function enforceSessionLimits(request: NextRequest, session: Session): Promise<NextResponse | null> {
+  const { limits, secret, production } = sessionConfig();
+  const sessionId = session.claims?.sessionId ?? "no-session-id";
+  const isPing = request.nextUrl.pathname === ACTIVITY_PATH && request.method === "POST";
+  const now = Date.now();
+  const decision = decide({
+    now,
+    limits,
+    cookie: await readActivity(request.cookies.get(ACTIVITY_COOKIE)?.value, sessionId, secret),
+    authAt: authTimeFromAmr(session.claims?.amr),
+    secretOk: secret !== null,
+    force: isPing,
+  });
+  const secure = production || request.nextUrl.protocol === "https:";
+
+  if (decision.outcome === "ok") return null;
+  if (decision.outcome === "refresh") {
+    // secret is set here: decide() never refreshes without one.
+    const value = await signActivity(decision.activity, sessionId, secret as string);
+    session.response().cookies.set(ACTIVITY_COOKIE, value, activityCookieOptions(limits.maxMs, secure));
+    return null;
+  }
+
+  if (decision.outcome === "invalid" && decision.why === "no-secret") {
+    console.error("[session] A signed-in session was rejected because SESSION_SECRET is missing or too short in production. Add it in Vercel.");
+  }
+  await session.signOut();
+  const reason = endReason(decision) ?? "invalid";
   const { pathname, search } = request.nextUrl;
+  const ended = isPing
+    ? new NextResponse(null, { status: 401 })
+    : // 303 turns a form or server action POST into a GET of the sign-in page.
+      NextResponse.redirect(new URL(endedSignInUrl(reason, pathname + search), request.url), request.method === "GET" || request.method === "HEAD" ? 307 : 303);
+  for (const c of session.response().cookies.getAll()) ended.cookies.set(c);
+  ended.cookies.set(ACTIVITY_COOKIE, "", clearedActivityCookie(secure));
+  ended.headers.set("Cache-Control", "private, no-store");
+  return ended;
+}
+
+export async function proxy(request: NextRequest) {
+  const session = await updateSession(request);
+  const { response, signedIn } = session;
+  const { pathname, search } = request.nextUrl;
+
+  if (signedIn) {
+    const ended = await enforceSessionLimits(request, session);
+    if (ended) return ended;
+  }
 
   // Optimistic: signed-out visitors to a role area go to sign in and come back afterwards.
   // The role itself is checked on the server in every page and Server Function (src/server/session.ts).

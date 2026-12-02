@@ -396,7 +396,35 @@ Also expect `23514` (a check failed) and `23P01` (an overlap).
 Hold 48 hours for an accepted private application. Listing is stale after 30 days. Ticket target time: high 24 hours, medium 3 days, low 7 days. Reopen within 7 days. Documents keep a retention date 90 days out. A booking made without dates is 180 days from today. Holds expire and overdue repairs escalate through the scheduled jobs (see "Scheduled jobs (pg_cron)"). Not enforced yet: the 72 hour deposit deadline (`bookings.deposit_due_at` is stored only), the retention deletion job.
 
 ## Sessions
-Session expiry is not enforced yet. The PRD default (OD-04: 30 minutes for staff, 12 hours for students) needs Supabase Pro or app-side enforcement. Revisit before real data.
+OD-04 is decided: for every role, a person is signed out after **30 minutes without a page request or server action**, and **12 hours after signing in**, whatever the activity. The app enforces this itself (no Supabase Pro setting, no database call). Code: `src/lib/session/`, `src/server/session-config.ts`, `src/server/activity-cookie.ts`, `src/proxy.ts`, `src/app/session/activity/route.ts`, `src/components/session/SessionWarning.tsx`.
+
+Environment variables (server only, never `NEXT_PUBLIC_`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SESSION_IDLE_MINUTES` | 30 | Whole minutes, 5 to 240, and shorter than the maximum. |
+| `SESSION_MAX_HOURS` | 12 | Whole hours, 1 to 24. |
+| `SESSION_SECRET` | none | Signs the activity cookie. At least 32 random characters. Different for Production and Preview. Never commit it or print it. |
+
+A limit that is not a whole number in its range falls back to its default, and the server logs one warning naming the variable (never the value). `SESSION_SECRET` missing or shorter than 32 characters: in production (`NODE_ENV=production`, which includes a local `npm run build && npm run start`) every signed-in session is rejected and the server logs "A signed-in session was rejected because SESSION_SECRET is missing..." each time, so the check is never skipped. The person lands on `/sign-in?reason=invalid` ("Please sign in again."), which is reachable with no loop because they are now signed out. In development a missing secret logs one warning and a fixed development value is used.
+
+How it works:
+- The activity cookie `ss_activity` holds the sign-in time and the last activity time, signed with HMAC-SHA256 (Web Crypto) over both times and the Supabase `session_id`. HTTP-only, SameSite=Lax, Secure on https and in production builds, `Path=/`. It is not a browser-session cookie: `Max-Age` is the maximum session length (12 hours), set again on every rewrite, so closing the browser does not delete it and reset the idle clock.
+- `src/proxy.ts`, on every request from a signed-in person (public pages included), after the Supabase session refresh: no cookie, or one from another session, means a fresh cookie; a cookie less than a minute old is left alone; an older one is rewritten with the time now. Past a limit, the proxy signs the session out at Supabase (scope `local`, this browser only), clears the auth cookies and `ss_activity`, and redirects to `/sign-in?reason=idle` or `reason=max` with `next=<the page>` (307, or 303 for a POST). A tampered cookie, or a time more than a minute in the future, gives `reason=invalid`. Up to a minute of clock difference is allowed. Signed-out visitors are not checked and get no cookie.
+- The 12 hours count from the earliest `amr` timestamp in the Supabase access token (the time of the password sign-in, signed by Supabase). Only when the token has no `amr` timestamp does the cookie's sign-in time count.
+- `POST /session/activity` (no GET): the warning's "Stay signed in" and the activity ping. The proxy always rewrites the cookie for it, or answers 401 (not a redirect) if the session has ended. The route checks the signed-in token first, refuses another site's `Origin` with 403, and answers 204 with no body.
+- `SessionWarning` (in `AppShell`, so on every signed-in role page) opens a native `<dialog>` 2 minutes before the idle limit: "You will be signed out soon", a countdown (visible each second; a live region says the time left in steps of 30 and then 10 seconds), "Stay signed in" and "Sign out now". Escape does not close it; focus goes back where it was after "Stay signed in". Mouse, key and touch activity pings the server at most once a minute (the server only learns about activity from requests). The browser counts from a minute before the page load, so it never warns later than the server's limit. Tabs share the last activity through `localStorage`. At zero it signs out (scope `local`) and goes to `/sign-in?reason=idle`. A 401 from the ping goes there too.
+- Sign-in (`signIn`, and `signUp` when it signs in at once) sets a fresh cookie. Sign out and the idle sign-out delete it.
+- `/sign-in` explains `reason=idle` ("You were signed out because you were inactive."), `reason=max` ("Your session ended. Please sign in again.") and `reason=invalid` ("Please sign in again."), and still returns the person to `next`.
+
+When the cookie is deleted (by the person, a cleaner, or a browser profile copied from another): a valid Supabase session gets a fresh cookie on the next request, so the idle clock starts again. The 12 hours do not start again, because they come from the token.
+
+Known limits:
+- A copied cookie is only as protected as the cookie. Someone who copies both the Supabase cookies and `ss_activity` from a browser can use the session until a limit passes. Deleting `ss_activity` resets the idle clock (not the 12 hours).
+- The Supabase refresh token is separate. Its own lifetime and reuse rules are set in the Supabase dashboard (Authentication, Sessions). The proxy revokes the session at Supabase when it signs someone out; if Supabase cannot be reached at that moment, only this browser's cookies are cleared.
+- Next.js hides its prefetch headers from the proxy, so a link prefetch counts as activity. An open tab with nothing happening is not activity.
+- The browser counts conservatively: it may warn and sign out up to a minute before the server would.
+- "Sign out now" uses the normal sign out, which ends the account's sessions on every device. The automatic sign-outs end this browser's session only.
 
 ## Demo accounts (invented, example.com addresses)
 `natasha.mwale` (student, UNZA), `rachael.musongo` (owner of Olympia Park and Northmead), `johnson.kawemba` (UNZA administrator), `joseph.sakala` (technician), `platform.admin` (system administrator), all `@example.com`. They have random passwords that nobody knows. Set one by running SQL in the Supabase SQL Editor, as in the design document, section 2.2. Never put a password in a file, a commit or a chat. Eight more demo people (seven students and a second technician) never sign in.
