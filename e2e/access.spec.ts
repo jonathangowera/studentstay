@@ -30,3 +30,16 @@ for (const role of ROLES) {
     }
   });
 }
+
+// The new-property form is for owners only. Opening it changes no data.
+test.describe("only an owner can open /owner/listings/new", () => {
+  for (const role of ROLES.filter((r) => r !== "owner")) {
+    test.describe(role, () => {
+      asRole(role);
+      test(`${role} cannot open /owner/listings/new`, async ({ page }) => {
+        await page.goto("/owner/listings/new");
+        await expect(page).toHaveURL((url) => url.pathname === "/no-access" || url.pathname === "/sign-in");
+      });
+    });
+  }
+});

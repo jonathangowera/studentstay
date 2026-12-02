@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
+import { AddRoomForm } from "@/components/owner/AddRoomForm";
 import { ConfirmAvailability } from "@/components/owner/ConfirmAvailability";
+import { EditDetailsForm } from "@/components/owner/ListingForm";
+import { SubmitForReview } from "@/components/owner/SubmitForReview";
 import { RoomsBoard, type BoardRoom } from "@/components/owner/RoomsBoard";
 import { BedCounts } from "@/components/ui/BedCounts";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
@@ -11,6 +14,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { reportError } from "@/lib/errors";
 import { formatDateTimeCAT, formatUpdated, perUnit } from "@/lib/format";
 import { ownerBedMoves } from "@/lib/listings/beds";
+import { RENT_UNIT_OPTIONS, canSubmitForReview } from "@/lib/listings/create";
 import { LISTING_TYPE_LABEL, moderationBadge, verificationBadge } from "@/lib/listings/labels";
 import type { TransitionRow } from "@/lib/transitions";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +26,7 @@ export const metadata: Metadata = { title: "Rooms and beds" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function OwnerListing(props: { params: Promise<{ id: string }> }) {
+export default async function OwnerListing(props: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await props.params;
   const session = await requireRole("owner", UUID.test(id) ? `/owner/listings/${id}` : "/owner/listings");
   if (!UUID.test(id)) notFound();
@@ -30,22 +34,26 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
   const supabase = await createClient();
   let listing: OwnerListingDetail | null = null;
   let rows: TransitionRow[] = [];
+  let listingRows: TransitionRow[] = [];
   let errorRef: string | null = null;
   try {
     const businesses = await ownerBusinesses(supabase, session.userId);
-    [listing, rows] = await Promise.all([
+    [listing, rows, listingRows] = await Promise.all([
       ownerListingDetail(
         supabase,
         businesses.map((b) => b.id),
         id,
       ),
       transitionsFor(supabase, "bed"),
+      transitionsFor(supabase, "listing"),
     ]);
   } catch (err) {
     unstable_rethrow(err);
     errorRef = reportError("load owner listing", err).reference;
   }
   if (!errorRef && !listing) notFound();
+  const submit = listing ? canSubmitForReview(listingRows, listing.moderation, listing.rooms.length) : null;
+  const justCreated = (await props.searchParams)?.created === "1";
 
   // The moderator's note, only for the owner's own listing (found above) when it is Suspended or Requires review.
   // A failure here leaves the rest of the page working.
@@ -100,6 +108,11 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
               <StatusPill {...verificationBadge(listing.verification)} />
             </div>
           </div>
+          {justCreated ? (
+            <Callout tone="ok" title="Draft saved" role="status">
+              Next, add the rooms. Then submit the property for review. Students cannot see it until it is published.
+            </Callout>
+          ) : null}
           {note ? (
             note.errorRef ? (
               <ErrorNotice message="We could not load the moderator's note just now. Please try again." reference={note.errorRef} />
@@ -108,6 +121,30 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
                 {note.text ?? "The moderator did not add a note."}
               </Callout>
             )
+          ) : null}
+          {listing.moderation === "draft" ? (
+            <section className="card" aria-labelledby="review-h">
+              <div className="card-h">
+                <div>
+                  <h2 id="review-h">Submit for review</h2>
+                  <p className="sub">Step 3 of 3. The system administrator reviews the property. Students see it once it is published.</p>
+                </div>
+              </div>
+              <div className="card-b">
+                {submit?.ok ? (
+                  <SubmitForReview listingId={listing.id} name={listing.name} roomCount={listing.rooms.length} />
+                ) : submit?.code === "NO_ROOMS" ? (
+                  <p className="muted">Add at least one room below, then submit the property for review.</p>
+                ) : (
+                  <p className="muted">This property cannot be submitted for review just now. Refresh the page to see its latest state.</p>
+                )}
+              </div>
+            </section>
+          ) : null}
+          {listing.moderation === "awaiting_moderation" ? (
+            <Callout tone="info" title="Waiting for review">
+              The system administrator reviews the property. It appears to students when it is published. You can still add rooms and edit the details.
+            </Callout>
           ) : null}
           <section className="card" aria-labelledby="sum-h">
             <div className="card-h">
@@ -133,8 +170,46 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
               {rooms.length ? (
                 <RoomsBoard listingId={listing.id} rooms={rooms} unitLabel={perUnit(listing.rent_unit)} />
               ) : (
-                <EmptyState icon="bed" title="This property has no rooms yet." />
+                <EmptyState icon="bed" title="This property has no rooms yet.">
+                  Add a room below. Its beds are created from the room type.
+                </EmptyState>
               )}
+            </div>
+          </section>
+          <AddRoomForm listingId={listing.id} unitLabel={perUnit(listing.rent_unit)} />
+          <section className="card" aria-labelledby="details-h">
+            <div className="card-h">
+              <div>
+                <h2 id="details-h">Property details</h2>
+                <p className="sub">Distances to campuses are added by the platform team.</p>
+              </div>
+            </div>
+            <div className="card-b">
+              <details className="disclose">
+                <summary>Edit details</summary>
+                <EditDetailsForm
+                  listingId={listing.id}
+                  published={listing.moderation === "published"}
+                  unitText={(() => {
+                    const o = RENT_UNIT_OPTIONS.find((u) => u.value === listing.rent_unit);
+                    return o ? `${o.label}. ${o.hint}` : listing.rent_unit;
+                  })()}
+                  initial={{
+                    name: listing.name,
+                    area: listing.area,
+                    address: listing.address ?? "",
+                    description: listing.description ?? "",
+                    house_rules: listing.house_rules ?? "",
+                    gender: listing.gender,
+                    gender_note: listing.gender_note ?? "",
+                    facilities: listing.facilities ?? [],
+                    deposit_note: listing.deposit_note ?? "",
+                    min_stay_note: listing.min_stay_note ?? "",
+                    lat: listing.lat === null || listing.lat === undefined ? "" : String(listing.lat),
+                    lng: listing.lng === null || listing.lng === undefined ? "" : String(listing.lng),
+                  }}
+                />
+              </details>
             </div>
           </section>
         </>

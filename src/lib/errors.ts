@@ -42,6 +42,7 @@ export const MESSAGES: Record<string, string> = {
   "23505": "That record already exists.",
   STUDENT_NUMBER_TAKEN: "This student number cannot be used. Check it, or contact your accommodation office.",
   DUPLICATE_APPLICATION: "You already have an open application to this place.",
+  ROOM_NUMBER_TAKEN: "This property already has a room with that number.",
 
   RULE_NOT_ACTIVE: "There is no active allocation rule for your institution.",
   NOT_UNIVERSITY: "Only university allocation applications can be matched.",
@@ -82,6 +83,8 @@ const CONSTRAINT_CODES: Record<string, string> = {
   applications_one_open_per_listing: "DUPLICATE_APPLICATION",
   // unique index: one successful deposit per application (a second Pay at the same moment)
   payments_one_successful_deposit: "ALREADY_PAID",
+  // unique (listing_id, room_number) on rooms: Postgres names it rooms_listing_id_room_number_key
+  rooms_listing_id_room_number_key: "ROOM_NUMBER_TAKEN",
 };
 
 /** "CODE: detail", or a message that is only "CODE" (some functions raise a bare code). */

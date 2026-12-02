@@ -22,6 +22,7 @@ import OwnerTickets from "./(owner)/owner/tickets/page";
 import AdminTickets from "./(admin)/admin/tickets/page";
 import OwnerListings from "./(owner)/owner/listings/page";
 import OwnerListing from "./(owner)/owner/listings/[id]/page";
+import NewOwnerListing from "./(owner)/owner/listings/new/page";
 import SystemListings from "./(system)/system/listings/page";
 import SystemUsers from "./(system)/system/users/page";
 import StudentApplication from "./(student)/student/applications/[reference]/page";
@@ -57,6 +58,7 @@ const PAGES: { name: string; role: Role; page: AnyPage; params: Record<string, s
   { name: "/admin/payments", role: "university_admin", page: AdminPayments as unknown as AnyPage, params: {} },
   { name: "/admin", role: "university_admin", page: AdminHome as unknown as AnyPage, params: {} },
   { name: "/owner/listings/[id]", role: "owner", page: OwnerListing as unknown as AnyPage, params: { id: "77777777-7777-4777-8777-777777777777" } },
+  { name: "/owner/listings/new", role: "owner", page: NewOwnerListing as unknown as AnyPage, params: {} },
 ];
 
 const props = (params: Record<string, string>) => ({ params: Promise.resolve(params), searchParams: Promise.resolve({}) });

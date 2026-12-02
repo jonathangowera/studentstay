@@ -19,7 +19,7 @@ const PARTNER = "88888888-8888-4888-8888-888888888888";
 const OTHER_PARTNER = "89898989-8989-4989-8989-898989898989";
 const NOTE = "Photos do not match the rooms. Upload current photos.";
 
-type Setup = { moderation?: string; partnerId?: string; note?: unknown; noteError?: unknown };
+type Setup = { moderation?: string; partnerId?: string; note?: unknown; noteError?: unknown; rooms?: number; listingMoves?: string[][] };
 
 function signIn(role: Role | null, s: Setup = {}) {
   const fake = fakeSupabase(role, (c: Call) => {
@@ -36,9 +36,11 @@ function signIn(role: Role | null, s: Setup = {}) {
           moderation: s.moderation ?? "suspended",
           verification: "verified",
           last_updated_at: "2026-11-30T08:00:00Z",
-          rooms: [],
+          rooms: Array.from({ length: s.rooms ?? 0 }, (_, i) => ({ id: `r${i}`, room_number: String(i + 1), room_type: "single", price_zmw: 1350, wing: null, floor: null, beds: [] })),
         },
       };
+    if (c.table === "state_transitions" && c.filters.includes(`eq:"machine","listing"`))
+      return { data: (s.listingMoves ?? [["draft", "awaiting_moderation"]]).map(([from_state, to_state]) => ({ machine: "listing", from_state, to_state })) };
     if (c.table === "state_transitions") return { data: [] };
     if (c.rpc === "owner_moderation_note") return s.noteError ? { error: s.noteError } : { data: "note" in s ? s.note : NOTE };
     return undefined;
@@ -129,5 +131,51 @@ describe("/owner/listings/[id] moderation note", () => {
     await render();
     const partners = fake.calls.find((c) => c.table === "partners");
     expect(partners?.filters).toContain(`eq:"owner_id","${USER_ID}"`);
+  });
+});
+
+/** The names of every component in an element tree (components are not rendered, so client components show by name). */
+function componentsIn(node: ReactNode, out: string[] = []): string[] {
+  if (Array.isArray(node)) node.forEach((n) => componentsIn(n, out));
+  else if (isValidElement(node)) {
+    if (typeof node.type === "function") out.push(node.type.name);
+    componentsIn((node.props as { children?: ReactNode }).children, out);
+  }
+  return out;
+}
+
+describe("/owner/listings/[id] Submit for review", () => {
+  it("is offered for a draft with at least one room", async () => {
+    signIn("owner", { moderation: "draft", rooms: 1 });
+    expect(componentsIn(await render())).toContain("SubmitForReview");
+  });
+
+  it("is not offered for a draft with no rooms, and says to add one", async () => {
+    signIn("owner", { moderation: "draft", rooms: 0 });
+    const tree = await render();
+    expect(componentsIn(tree)).not.toContain("SubmitForReview");
+    expect(textOf(tree)).toContain("Add at least one room below, then submit the property for review.");
+  });
+
+  it("is not offered when state_transitions does not allow the move", async () => {
+    signIn("owner", { moderation: "draft", rooms: 2, listingMoves: [] });
+    expect(componentsIn(await render())).not.toContain("SubmitForReview");
+  });
+
+  it.each(["awaiting_moderation", "published", "suspended"])("is not offered when the listing is %s", async (moderation) => {
+    signIn("owner", { moderation, rooms: 2 });
+    expect(componentsIn(await render())).not.toContain("SubmitForReview");
+  });
+
+  it("explains the wait once the listing is awaiting moderation", async () => {
+    signIn("owner", { moderation: "awaiting_moderation", rooms: 2 });
+    expect(textOf(await render())).toContain("It appears to students when it is published.");
+  });
+
+  it("offers Add a room and Edit details on the owner's own listing", async () => {
+    signIn("owner", { moderation: "published", rooms: 1 });
+    const names = componentsIn(await render());
+    expect(names).toContain("AddRoomForm");
+    expect(names).toContain("EditDetailsForm");
   });
 });
