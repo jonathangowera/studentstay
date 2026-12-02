@@ -1188,6 +1188,10 @@ dl.facts dd {
 /* Dialog (withdraw) */
 dialog.dlg { margin: auto; max-height: calc(100dvh - 2rem); overflow: auto; border: 0; padding: 0; border-radius: var(--r3); width: min(32rem, calc(100vw - 2rem)); box-shadow: var(--sh2); color: var(--ink); background: var(--surface); }
 dialog.dlg::backdrop { background: rgba(15, 30, 61, 0.45); }
+/* Session warning: the countdown is large enough to read at a glance. */
+.sw-clock { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-weight: 600; }
+.sw-time { font-size: 1.5rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sw-problem { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; color: var(--bad); }
 .dlg-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.1rem 1.25rem 0.5rem; }
 .dlg-h h2 { font-size: 1.125rem; }
 .dlg-b { padding: 0.5rem 1.25rem 1rem; display: grid; gap: 0.9rem; }

@@ -8,7 +8,8 @@ import { unreadCount } from "@/server/applications";
 import { Brand } from "./Brand";
 import { NavLinks } from "./NavLinks";
 import { SignOutButton } from "./SignOutButton";
-
+import { SessionWarning } from "@/components/session/SessionWarning";
+import { sessionConfig } from "@/server/session-config";
 
 /**
  * Header and frame for a role area. Display only: every page under it calls requireRole itself,
@@ -51,6 +52,7 @@ export async function AppShell({ area, children }: { area: Role; children: React
       <main id="main" className="wrap main">
         {children}
       </main>
+      {session ? <SessionWarning idleMs={sessionConfig().limits.idleMs} /> : null}
     </>
   );
 }
