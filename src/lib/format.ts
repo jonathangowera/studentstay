@@ -46,7 +46,7 @@ export function formatDistance(km: number | string, place: string): string {
 }
 
 /** The calendar date in Lusaka, as YYYY-MM-DD. */
-function lusakaDate(d: Date): string {
+export function lusakaDate(d: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
