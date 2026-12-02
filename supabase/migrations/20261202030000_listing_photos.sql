@@ -1,4 +1,4 @@
--- StudentStay: property photos (review before applying; not applied yet)
+-- StudentStay: property photos (applied to the live database on 2 Dec 2026)
 
 -- 1. Public bucket for property photos. Anyone with a link can view a photo,
 --    which is what a public listing page needs. Photo links contain a random
