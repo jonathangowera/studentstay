@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { moderateListingAction, type ModerationState } from "@/app/actions/moderation";
 import { BedCounts } from "@/components/ui/BedCounts";
@@ -23,6 +25,11 @@ export type SystemListingRow = {
   updatedText: string;
   beds: Counts;
   moves: ModerationMove[];
+  photoCount: number;
+  /** The cover photo, or null when the listing has no photos. */
+  coverUrl: string | null;
+  /** Only for a published listing. */
+  publicHref: string | null;
 };
 
 /** All listings, with Publish, Suspend and Return to moderation in one native <dialog>. */
@@ -65,6 +72,22 @@ export function ListingsBoard({ rows }: { rows: SystemListingRow[] }) {
                   <StatusPill {...r.moderation} />
                   <StatusPill {...r.verification} />
                 </div>
+              </div>
+              <div className="mod-photos">
+                <div className="photo-thumb sm" aria-hidden={r.coverUrl ? undefined : true}>
+                  {r.coverUrl ? <Image src={r.coverUrl} alt={`Cover photo of ${r.name}`} fill sizes="6rem" /> : <Icon name="layers" />}
+                </div>
+                <p className="small">
+                  {r.photoCount === 0 ? "No photos" : r.photoCount === 1 ? "1 photo" : `${r.photoCount} photos`}
+                  {r.publicHref ? (
+                    <>
+                      {" · "}
+                      <Link href={r.publicHref}>
+                        View public page<span className="sr-only"> of {r.name}</span>
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
               </div>
               <BedCounts counts={r.beds} label={`Beds at ${r.name} by state`} />
               {r.moves.length ? (
