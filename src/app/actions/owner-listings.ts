@@ -5,10 +5,11 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { reportError } from "@/lib/errors";
 import type { FieldErrors } from "@/lib/validation";
-import { bedLabels, createMessage, parseListingEdit, parseNewListing, parseNewRoom } from "@/lib/listings/create";
+import { bedLabels, canSubmitForReview, createMessage, parseListingEdit, parseNewListing, parseNewRoom } from "@/lib/listings/create";
 import { ROOM_TYPE_LABEL } from "@/lib/listings/labels";
 import { newestDraftId, ownerBusinesses, ownerListingForWrite, type ListingForWrite } from "@/server/owner";
 import { requireRole } from "@/server/session";
+import { transitionsFor } from "@/server/tickets";
 
 /**
  * The owner's own property: create a draft, add rooms, edit details, submit for review.
@@ -145,5 +146,32 @@ export async function updateListingAction(_prev: OwnerListingState, form: FormDa
   } catch (err) {
     unstable_rethrow(err);
     return failed("update listing", err, values);
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Submit a draft for review: submit_listing_for_moderation with the owner's own session. Checked first: the listing is
+ * the owner's, it is a draft that state_transitions lets move to awaiting_moderation, and it has at least one room.
+ */
+export async function submitForReviewAction(_prev: OwnerListingState, form: FormData): Promise<OwnerListingState> {
+  const session = await requireRole("owner", "/owner/listings");
+  const raw = form.get("listing_id");
+  const listingId = typeof raw === "string" ? raw.trim() : "";
+  if (!UUID.test(listingId)) return refused("BAD_INPUT");
+  try {
+    const supabase = await createClient();
+    const listing = await ownListing(supabase, session.userId, listingId);
+    if (!listing) return refused("NOT_ALLOWED");
+    const check = canSubmitForReview(await transitionsFor(supabase, "listing"), listing.moderation, listing.roomCount);
+    if (!check.ok) return refused(check.code);
+    const { error } = await supabase.rpc("submit_listing_for_moderation", { p_listing: listingId });
+    if (error) return failed("submit listing for review", error);
+    refresh(listingId);
+    return { status: "success", message: "Submitted for review. The system administrator reviews it. Students see it once it is published." };
+  } catch (err) {
+    unstable_rethrow(err);
+    return failed("submit listing for review", err);
   }
 }

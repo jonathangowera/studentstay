@@ -8,7 +8,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const current: { client: unknown } = { client: null };
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => current.client }));
 
-import { addRoomAction, createListingAction, updateListingAction } from "./owner-listings";
+import { addRoomAction, createListingAction, submitForReviewAction, updateListingAction } from "./owner-listings";
 
 const NEW_ID = "77777777-7777-4777-8777-777777777777";
 const BIZ = "88888888-8888-4888-8888-888888888888";
@@ -23,6 +23,9 @@ type Setup = {
   listing?: { partner_id?: string; moderation?: string; rooms?: number } | null;
   roomError?: unknown;
   updateError?: unknown;
+  /** state_transitions rows for listing; default: draft to awaiting_moderation. */
+  moves?: { from_state: string; to_state: string }[];
+  rpcError?: unknown;
   over?: (c: Call) => Reply | undefined;
 };
 
@@ -38,6 +41,8 @@ function signIn(role: Role | null, s: Setup = {}) {
       return { data: { id: NEW_ID, partner_id: l.partner_id ?? BIZ, moderation: l.moderation ?? "draft", rooms: Array.from({ length: l.rooms ?? 0 }, (_, i) => ({ id: `r${i}` })) } };
     }
     if (c.table === "listings" && c.op === "select") return { data: s.found === false ? [] : [{ id: NEW_ID }] };
+    if (c.table === "state_transitions") return { data: (s.moves ?? [{ from_state: "draft", to_state: "awaiting_moderation" }]).map((m) => ({ machine: "listing", ...m })) };
+    if (c.rpc === "submit_listing_for_moderation") return s.rpcError ? { error: s.rpcError } : { data: null };
     if (c.table === "listings" && c.op === "update") return s.updateError ? { error: s.updateError } : { data: null };
     if (c.table === "rooms" && c.op === "insert") return s.roomError ? { error: s.roomError } : { data: null };
     return undefined;
@@ -250,5 +255,72 @@ describe("updateListingAction", () => {
     const out = (await edit()) as { message?: string; errorRef?: string };
     expect(out.message).toBe(createMessage("23514"));
     expect(out.errorRef).toMatch(/^REF-/);
+  });
+});
+
+const submit = (id = NEW_ID) => submitForReviewAction(idle, form({ listing_id: id })).catch((e: unknown) => e);
+const rpcCalled = (fake: ReturnType<typeof signIn>) => fake.calls.some((c) => c.rpc === "submit_listing_for_moderation");
+
+describe("submitForReviewAction", () => {
+  it.each<Role>(["student", "university_admin", "technician", "system_admin"])("refuses a %s before any data is read", async (role) => {
+    const fake = signIn(role);
+    expect(redirectTarget(await submit())).toBe("/no-access");
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("sends a signed-out visitor to sign in before any data is read", async () => {
+    const fake = signIn(null);
+    expect(redirectTarget(await submit())).toMatch(/^\/sign-in/);
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("submits the owner's draft with rooms through submit_listing_for_moderation", async () => {
+    const fake = signIn("owner", { listing: { rooms: 2 } });
+    const out = (await submit()) as { status: string; message?: string };
+    expect(out.status).toBe("success");
+    expect(out.message).toMatch(/^Submitted for review/);
+    expect(fake.calls.find((c) => c.rpc)?.payload).toEqual({ p_listing: NEW_ID });
+    // The owner's own listing and the allowed move are checked before the call.
+    expect(fake.dataCalls().map((c) => c.table ?? c.rpc)).toEqual(["partners", "listings", "state_transitions", "submit_listing_for_moderation"]);
+  });
+
+  it("refuses a draft with no rooms", async () => {
+    const fake = signIn("owner", { listing: { rooms: 0 } });
+    const out = (await submit()) as { code?: string; message?: string };
+    expect(out.code).toBe("NO_ROOMS");
+    expect(out.message).toBe(createMessage("NO_ROOMS"));
+    expect(rpcCalled(fake)).toBe(false);
+  });
+
+  it("refuses when state_transitions does not allow the move", async () => {
+    const fake = signIn("owner", { listing: { rooms: 2 }, moves: [] });
+    expect(((await submit()) as { code?: string }).code).toBe("INVALID_TRANSITION");
+    expect(rpcCalled(fake)).toBe(false);
+  });
+
+  it("refuses a listing that is not a draft", async () => {
+    const fake = signIn("owner", { listing: { rooms: 2, moderation: "awaiting_moderation" } });
+    expect(((await submit()) as { code?: string }).code).toBe("INVALID_TRANSITION");
+    expect(rpcCalled(fake)).toBe(false);
+  });
+
+  it("refuses another owner's listing without calling the database function", async () => {
+    const fake = signIn("owner", { listing: { rooms: 2, partner_id: OTHER_BIZ } });
+    expect(((await submit()) as { code?: string }).code).toBe("NOT_ALLOWED");
+    expect(rpcCalled(fake)).toBe(false);
+  });
+
+  it("maps a refusal from the database function", async () => {
+    signIn("owner", { listing: { rooms: 2 }, rpcError: { code: "42501", message: "NOT_ALLOWED" } });
+    const out = (await submit()) as { code?: string; message?: string; errorRef?: string };
+    expect(out.code).toBe("NOT_ALLOWED");
+    expect(out.message).toBe(createMessage("NOT_ALLOWED"));
+    expect(out.errorRef).toMatch(/^REF-/);
+  });
+
+  it("refuses a bad listing id before reading anything", async () => {
+    const fake = signIn("owner");
+    expect(((await submit("nope")) as { code?: string }).code).toBe("BAD_INPUT");
+    expect(fake.dataCalls()).toEqual([]);
   });
 });

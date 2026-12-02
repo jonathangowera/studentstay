@@ -4,6 +4,7 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import { AddRoomForm } from "@/components/owner/AddRoomForm";
 import { ConfirmAvailability } from "@/components/owner/ConfirmAvailability";
 import { EditDetailsForm } from "@/components/owner/ListingForm";
+import { SubmitForReview } from "@/components/owner/SubmitForReview";
 import { RoomsBoard, type BoardRoom } from "@/components/owner/RoomsBoard";
 import { BedCounts } from "@/components/ui/BedCounts";
 import { Callout, ErrorNotice } from "@/components/ui/Callout";
@@ -13,7 +14,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { reportError } from "@/lib/errors";
 import { formatDateTimeCAT, formatUpdated, perUnit } from "@/lib/format";
 import { ownerBedMoves } from "@/lib/listings/beds";
-import { RENT_UNIT_OPTIONS } from "@/lib/listings/create";
+import { RENT_UNIT_OPTIONS, canSubmitForReview } from "@/lib/listings/create";
 import { LISTING_TYPE_LABEL, moderationBadge, verificationBadge } from "@/lib/listings/labels";
 import type { TransitionRow } from "@/lib/transitions";
 import { createClient } from "@/lib/supabase/server";
@@ -33,22 +34,25 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
   const supabase = await createClient();
   let listing: OwnerListingDetail | null = null;
   let rows: TransitionRow[] = [];
+  let listingRows: TransitionRow[] = [];
   let errorRef: string | null = null;
   try {
     const businesses = await ownerBusinesses(supabase, session.userId);
-    [listing, rows] = await Promise.all([
+    [listing, rows, listingRows] = await Promise.all([
       ownerListingDetail(
         supabase,
         businesses.map((b) => b.id),
         id,
       ),
       transitionsFor(supabase, "bed"),
+      transitionsFor(supabase, "listing"),
     ]);
   } catch (err) {
     unstable_rethrow(err);
     errorRef = reportError("load owner listing", err).reference;
   }
   if (!errorRef && !listing) notFound();
+  const submit = listing ? canSubmitForReview(listingRows, listing.moderation, listing.rooms.length) : null;
   const justCreated = (await props.searchParams)?.created === "1";
 
   // The moderator's note, only for the owner's own listing (found above) when it is Suspended or Requires review.
@@ -117,6 +121,30 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
                 {note.text ?? "The moderator did not add a note."}
               </Callout>
             )
+          ) : null}
+          {listing.moderation === "draft" ? (
+            <section className="card" aria-labelledby="review-h">
+              <div className="card-h">
+                <div>
+                  <h2 id="review-h">Submit for review</h2>
+                  <p className="sub">Step 3 of 3. The system administrator reviews the property. Students see it once it is published.</p>
+                </div>
+              </div>
+              <div className="card-b">
+                {submit?.ok ? (
+                  <SubmitForReview listingId={listing.id} name={listing.name} roomCount={listing.rooms.length} />
+                ) : submit?.code === "NO_ROOMS" ? (
+                  <p className="muted">Add at least one room below, then submit the property for review.</p>
+                ) : (
+                  <p className="muted">This property cannot be submitted for review just now. Refresh the page to see its latest state.</p>
+                )}
+              </div>
+            </section>
+          ) : null}
+          {listing.moderation === "awaiting_moderation" ? (
+            <Callout tone="info" title="Waiting for review">
+              The system administrator reviews the property. It appears to students when it is published. You can still add rooms and edit the details.
+            </Callout>
           ) : null}
           <section className="card" aria-labelledby="sum-h">
             <div className="card-h">

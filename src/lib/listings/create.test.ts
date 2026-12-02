@@ -6,6 +6,7 @@ import {
   OWNER_LISTING_TYPES,
   ROOM_INSERT_COLUMNS,
   bedLabels,
+  canSubmitForReview,
   createMessage,
   parseListingEdit,
   parseNewListing,
@@ -190,5 +191,25 @@ describe("createMessage", () => {
   it("recognises the duplicate room number from the database error", () => {
     const err = { code: "23505", message: 'duplicate key value violates unique constraint "rooms_listing_id_room_number_key"' };
     expect(extractErrorCode(err)).toBe("ROOM_NUMBER_TAKEN");
+  });
+});
+
+describe("canSubmitForReview", () => {
+  const rows = [
+    { machine: "listing", from_state: "draft", to_state: "awaiting_moderation" },
+    { machine: "listing", from_state: "suspended", to_state: "awaiting_moderation" },
+  ];
+  it("allows a draft with at least one room when the table allows the move", () => {
+    expect(canSubmitForReview(rows, "draft", 1)).toEqual({ ok: true });
+  });
+  it("refuses a draft with no rooms", () => {
+    expect(canSubmitForReview(rows, "draft", 0)).toEqual({ ok: false, code: "NO_ROOMS" });
+  });
+  it("refuses when the table does not allow the move", () => {
+    expect(canSubmitForReview([], "draft", 3)).toEqual({ ok: false, code: "INVALID_TRANSITION" });
+  });
+  it("is only for drafts, even where the table allows a move to awaiting moderation", () => {
+    expect(canSubmitForReview(rows, "suspended", 3)).toEqual({ ok: false, code: "INVALID_TRANSITION" });
+    expect(canSubmitForReview(rows, "published", 3)).toEqual({ ok: false, code: "INVALID_TRANSITION" });
   });
 });

@@ -8,8 +8,9 @@
 import { MESSAGES } from "@/lib/errors";
 import type { Database } from "@/lib/database.types";
 import type { FieldErrors, Parsed } from "@/lib/validation";
+import { allowedMoves, type TransitionRow } from "@/lib/transitions";
 import { PRICE_MAX } from "./beds";
-import { FACILITY_KEYS, GENDERS, ROOM_TYPES, type GenderPolicy, type ListingType, type RoomType } from "./labels";
+import { FACILITY_KEYS, GENDERS, ROOM_TYPES, type GenderPolicy, type ListingType, type ModerationState, type RoomType } from "./labels";
 
 type FormLike = { get(name: string): unknown; getAll(name: string): unknown[] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -237,6 +238,18 @@ export function parseNewRoom(form: FormLike): Parsed<NewRoomRow> {
       price_zmw: price,
     },
   };
+}
+
+export type SubmitCheck = { ok: true } | { ok: false; code: "INVALID_TRANSITION" | "NO_ROOMS" };
+
+/**
+ * Whether "Submit for review" is offered and allowed: a draft, with at least one room, when state_transitions allows
+ * draft to awaiting_moderation. submit_listing_for_moderation itself does not check rooms, so the app does.
+ */
+export function canSubmitForReview(rows: readonly TransitionRow[], moderation: ModerationState, roomCount: number): SubmitCheck {
+  if (moderation !== "draft" || !allowedMoves(rows, "listing", moderation).includes("awaiting_moderation")) return { ok: false, code: "INVALID_TRANSITION" };
+  if (roomCount < 1) return { ok: false, code: "NO_ROOMS" };
+  return { ok: true };
 }
 
 /** Plain wording for the owner's create, edit, room and submit actions. */
