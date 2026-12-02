@@ -15,7 +15,11 @@ async function checkPage(page: Page, path: string) {
   const response = await page.goto(path);
   expect(response?.status(), `HTTP status of ${path}`).toBeLessThan(400);
   await page.waitForLoadState("load");
+  await checkCurrent(page, path);
+}
 
+/** The checks on the page as it is now, for example after opening a closed section. */
+async function checkCurrent(page: Page, path: string) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const blocking = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   const report = blocking.map((v) => `${v.impact} ${v.id}: ${v.help}\n    ${v.nodes.map((n) => n.target.join(" ")).join("\n    ")}`).join("\n");
@@ -54,3 +58,19 @@ for (const role of ROLES as readonly E2ERole[]) {
     }
   });
 }
+
+// Read only: the owner's first property, with its Add a room form, and again with Edit details open. Nothing is saved.
+test.describe("owner property page", () => {
+  asRole("owner");
+  test("passes axe, has one h1, no sideways scroll, also with Edit details open", async ({ page }) => {
+    await page.goto("/owner/listings");
+    const link = page.locator('a[href^="/owner/listings/"]:not([href="/owner/listings/new"])').first();
+    await link.waitFor({ state: "attached", timeout: 5_000 }).catch(() => {});
+    test.skip((await link.count()) === 0, "rachael has no property to open with the current demo data.");
+    const path = (await link.getAttribute("href")) ?? "";
+    await checkPage(page, path);
+    await page.getByText("Edit details", { exact: true }).click();
+    await expect(page.getByRole("button", { name: "Save details" })).toBeVisible();
+    await checkCurrent(page, `${path} with Edit details open`);
+  });
+});
