@@ -63,6 +63,9 @@ const ONE_ROLE_PAGES = [
   { path: "/admin/reports", allowed: "admin" },
   { path: "/owner/reports/export", allowed: "owner" },
   { path: "/admin/reports/export", allowed: "admin" },
+  // Rule versions. None of these tests saves or activates a rule.
+  { path: "/admin/rules", allowed: "admin" },
+  { path: "/admin/rules/new", allowed: "admin" },
 ] as const;
 
 for (const { path, allowed } of ONE_ROLE_PAGES) {
