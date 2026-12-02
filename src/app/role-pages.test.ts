@@ -36,6 +36,7 @@ import TechnicianNotifications from "./(technician)/technician/notifications/pag
 import SystemNotifications from "./(system)/system/notifications/page";
 import StudentNotifications from "./(student)/student/notifications/page";
 import OwnerReports from "./(owner)/owner/reports/page";
+import AdminReports from "./(admin)/admin/reports/page";
 import SystemListings from "./(system)/system/listings/page";
 import SystemUsers from "./(system)/system/users/page";
 import StudentApplication from "./(student)/student/applications/[reference]/page";
@@ -85,6 +86,7 @@ const PAGES: { name: string; role: Role; page: AnyPage; params: Record<string, s
   { name: "/system/notifications", role: "system_admin", page: SystemNotifications as unknown as AnyPage, params: {} },
   { name: "/student/notifications", role: "student", page: StudentNotifications as unknown as AnyPage, params: {} },
   { name: "/owner/reports", role: "owner", page: OwnerReports as unknown as AnyPage, params: {} },
+  { name: "/admin/reports", role: "university_admin", page: AdminReports as unknown as AnyPage, params: {} },
 ];
 
 const props = (params: Record<string, string>) => ({ params: Promise.resolve(params), searchParams: Promise.resolve({}) });

@@ -33,6 +33,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/applications", label: "Applications" },
     { href: "/admin/bookings", label: "Bookings" },
     { href: "/admin/documents", label: "Documents" },
+    { href: "/admin/reports", label: "Reports" },
     { href: "/admin/announcements", label: "Announcements" },
     { href: "/admin/notifications", label: "Notifications" },
     { href: "/admin/rules", label: "Allocation rules" },
