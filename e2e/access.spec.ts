@@ -43,3 +43,23 @@ test.describe("only an owner can open /owner/listings/new", () => {
     });
   }
 });
+
+// Bookings: only owners open /owner/bookings and only university administrators open /admin/bookings. Read only.
+const BOOKING_PAGES = [
+  { path: "/owner/bookings", allowed: "owner" },
+  { path: "/admin/bookings", allowed: "admin" },
+] as const;
+
+for (const { path, allowed } of BOOKING_PAGES) {
+  test.describe(`only ${allowed} can open ${path}`, () => {
+    for (const role of ROLES.filter((r) => r !== allowed)) {
+      test.describe(role, () => {
+        asRole(role);
+        test(`${role} cannot open ${path}`, async ({ page }) => {
+          await page.goto(path);
+          await expect(page).toHaveURL((url) => url.pathname === "/no-access" || url.pathname === "/sign-in");
+        });
+      });
+    }
+  });
+}
