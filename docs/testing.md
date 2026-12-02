@@ -52,6 +52,18 @@ Results: the list in the terminal, and an HTML report in `playwright-report/` (`
 - `writes` (`*.writes.spec.ts`), only with `E2E_ALLOW_WRITES=1`. Every test title starts with "CHANGES LIVE DATA" and says what it changes.
   - `flow.writes.spec.ts`: Johnson approves APP-2026-0412, Natasha pays the simulated deposit by Card, the receipt shows, and a second attempt shows "This deposit is already paid". It first checks that APP-2026-0412 is still waiting for approval, and skips with a message if not.
 
+### Owner: add a property (manual)
+There is no automatic test that creates a property, because it would change the live data. The e2e suite only checks that `/owner/listings/new` and the owner's property page load, refuse other roles, pass axe and do not scroll sideways. To try the whole flow by hand, agree it with the team first, because it leaves a new property in the shared demo data:
+1. Sign in as `rachael.musongo@example.com`. Open My properties and press Add a property.
+2. Fill in the details. Choose Private rental or Recognised boarding house and a price unit. Save draft. The property page opens with Draft and "Draft saved".
+3. Add a room: number, type, price. The dialog says how many beds it creates. Confirm. The room appears with its beds. Adding the same room number again shows "This property already has a room with that number".
+4. Open Edit details, change the description and save. The price unit shows but cannot be changed.
+5. Press Submit for review and confirm. The pill changes to Awaiting moderation.
+6. Sign in as `platform.admin@example.com`, open `/system/listings` and Publish the property.
+7. Sign out. The property is on `/listings` with no distance (distances are added by the platform team). A student can apply to it as a private application.
+
+There is no way to delete a property or room from the app. Removing one needs SQL by the project owner.
+
 ### Warning: the writes project changes the live demo data
 There is one Supabase project, and the end-to-end tests use it. `npm run e2e:writes` with `E2E_ALLOW_WRITES=1` really approves APP-2026-0412, creates a booking and records a simulated deposit payment. The app cannot undo this. Putting the demo data back needs SQL by the project owner. Run it only when the team agrees, and tell the team afterwards. Never set `E2E_ALLOW_WRITES=1` in `.env.e2e` for everyday use.
 
