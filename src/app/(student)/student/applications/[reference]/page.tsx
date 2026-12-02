@@ -12,7 +12,7 @@ import { ListingImage } from "@/components/listings/ListingImage";
 import { reportError } from "@/lib/errors";
 import { formatDate, formatDateTimeCAT, formatKwacha, perUnit } from "@/lib/format";
 import { canWithdraw, isApplicationReference } from "@/lib/applications/rules";
-import { ROUTE_LABEL, isEditable, missingFromReason, statusExplanation, timelineFrom, type TimelineItem } from "@/lib/applications/status";
+import { CLOSED_STATUSES, ROUTE_LABEL, isEditable, missingFromReason, statusExplanation, timelineFrom, type TimelineItem } from "@/lib/applications/status";
 import { ROOM_TYPE_LABEL } from "@/lib/listings/labels";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -29,6 +29,9 @@ import {
   type Targets,
 } from "@/server/applications";
 import { depositCard, type DepositCardData } from "@/server/payments";
+import { applicationDocuments, groupCurrent, type DocumentRow } from "@/server/documents";
+import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
+import { kindsFor } from "@/lib/documents/labels";
 import { requireRole } from "@/server/session";
 
 export async function generateMetadata({ params }: PageProps<"/student/applications/[reference]">): Promise<Metadata> {
@@ -63,13 +66,14 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
     recommendation: Recommendation | null;
     booking: Booking | null;
     deposit: DepositCardData | null;
+    documents: DocumentRow[];
   } | null = null;
   let errorRef: string | null = null;
   try {
     app = await applicationByReference(supabase, session.userId, reference);
     if (app) {
       const a = app;
-      const [events, targets, transitions, recommendation, booking, deposit] = await Promise.all([
+      const [events, targets, transitions, recommendation, booking, deposit, documents] = await Promise.all([
         eventsFor(supabase, a.id),
         targetsFor(supabase, [a]),
         withdrawTransitions(supabase),
@@ -77,8 +81,9 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
         // Any booking the student has (it can outlive the status, for example after a cancellation). Read only.
         bookingFor(supabase, a.id),
         depositCard(supabase, session.userId, a),
+        applicationDocuments(supabase, session.userId, a.id),
       ]);
-      extra = { timeline: timelineFrom(events), targets, withdrawable: canWithdraw(a.status, transitions), recommendation, booking, deposit };
+      extra = { timeline: timelineFrom(events), targets, withdrawable: canWithdraw(a.status, transitions), recommendation, booking, deposit, documents };
     }
   } catch (err) {
     unstable_rethrow(err);
@@ -96,7 +101,9 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
   }
   if (!app || !extra) notFound();
 
-  const { timeline, targets, withdrawable, recommendation, booking, deposit } = extra;
+  const { timeline, targets, withdrawable, recommendation, booking, deposit, documents } = extra;
+  const docs = groupCurrent(documents);
+  const closed = CLOSED_STATUSES.includes(app.status);
   const uni = app.route === "university_allocation";
   const target = uni
     ? (app.institution_id ? targets.institutions.get(app.institution_id) : null) ?? "Your institution"
@@ -276,6 +283,18 @@ export default async function ApplicationStatusPage({ params, searchParams }: Pa
               </div>
             </section>
           ) : null}
+
+          <DocumentsPanel
+            id="docs"
+            title="Documents"
+            intro="Your ID and proof of enrolment for this application. The accommodation office reviews them."
+            target={{ applicationId: app.id }}
+            kinds={kindsFor("student")}
+            current={docs.current}
+            history={docs.history}
+            canUpload={!closed}
+            closedText="This application is closed, so no more documents can be added."
+          />
         </div>
 
         <div className="stack">

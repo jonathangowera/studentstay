@@ -177,8 +177,15 @@ export async function reviewQueue(supabase: Client, userId: string, institutionI
  * A 60-second signed link to one document's file. The row is read first with the person's own session (doc_read
  * decides); only then is the link made, also with their session (the storage policy checks it again). Never a public URL.
  */
-export async function signedDocumentUrl(supabase: Client, documentId: string): Promise<{ url: string; name: string | null } | null> {
-  const { data, error } = await supabase.from("documents").select("id, storage_path, original_name").eq("id", documentId).maybeSingle();
+export async function signedDocumentUrl(
+  supabase: Client,
+  documentId: string,
+  /** Students and owners: only their own uploads. Null for administrators (doc_read decides). */
+  uploaderId: string | null = null,
+): Promise<{ url: string; name: string | null } | null> {
+  let q = supabase.from("documents").select("id, storage_path, original_name").eq("id", documentId);
+  if (uploaderId) q = q.eq("uploader_id", uploaderId);
+  const { data, error } = await q.maybeSingle();
   if (error) throw error;
   if (!data) return null;
   const signed = await supabase.storage.from("documents").createSignedUrl(data.storage_path, 60);
