@@ -1,4 +1,4 @@
--- StudentStay: document storage access and limits (review before applying; not applied yet)
+-- StudentStay: document storage access and limits (applied to the live database on 2 Dec 2026)
 
 -- 1. Reviewers and owners can read a file in the private "documents" bucket
 --    when they could read its row in public.documents. The subquery runs with
