@@ -47,6 +47,9 @@ import StudentReceipt from "./(student)/student/payments/[reference]/page";
 import OwnerPayments from "./(owner)/owner/payments/page";
 import AdminPayments from "./(admin)/admin/payments/page";
 import AdminHome from "./(admin)/admin/page";
+import AdminRules from "./(admin)/admin/rules/page";
+import NewRuleVersion from "./(admin)/admin/rules/new/page";
+import RuleVersionPage from "./(admin)/admin/rules/[id]/page";
 
 type AnyPage = (props: { params: Promise<Record<string, string>>; searchParams: Promise<Record<string, string>> }) => Promise<unknown>;
 
@@ -87,6 +90,9 @@ const PAGES: { name: string; role: Role; page: AnyPage; params: Record<string, s
   { name: "/student/notifications", role: "student", page: StudentNotifications as unknown as AnyPage, params: {} },
   { name: "/owner/reports", role: "owner", page: OwnerReports as unknown as AnyPage, params: {} },
   { name: "/admin/reports", role: "university_admin", page: AdminReports as unknown as AnyPage, params: {} },
+  { name: "/admin/rules", role: "university_admin", page: AdminRules as unknown as AnyPage, params: {} },
+  { name: "/admin/rules/new", role: "university_admin", page: NewRuleVersion as unknown as AnyPage, params: {} },
+  { name: "/admin/rules/[id]", role: "university_admin", page: RuleVersionPage as unknown as AnyPage, params: { id: "22222222-2222-4222-8222-222222222222" } },
 ];
 
 const props = (params: Record<string, string>) => ({ params: Promise.resolve(params), searchParams: Promise.resolve({}) });
