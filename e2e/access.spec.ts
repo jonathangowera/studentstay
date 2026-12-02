@@ -44,13 +44,25 @@ test.describe("only an owner can open /owner/listings/new", () => {
   }
 });
 
-// Pages for one role only: bookings and documents. Read only.
+// Pages for one role only. Read only.
 const ONE_ROLE_PAGES = [
   { path: "/owner/bookings", allowed: "owner" },
   { path: "/admin/bookings", allowed: "admin" },
   // Documents: only students open /student/documents and only university administrators open /admin/documents.
   { path: "/student/documents", allowed: "student" },
   { path: "/admin/documents", allowed: "admin" },
+  // Announcements, notifications and reports. None of these tests sends or downloads anything.
+  { path: "/owner/announcements", allowed: "owner" },
+  { path: "/admin/announcements", allowed: "admin" },
+  { path: "/system/announcements", allowed: "system" },
+  { path: "/owner/notifications", allowed: "owner" },
+  { path: "/admin/notifications", allowed: "admin" },
+  { path: "/technician/notifications", allowed: "technician" },
+  { path: "/system/notifications", allowed: "system" },
+  { path: "/owner/reports", allowed: "owner" },
+  { path: "/admin/reports", allowed: "admin" },
+  { path: "/owner/reports/export", allowed: "owner" },
+  { path: "/admin/reports/export", allowed: "admin" },
 ] as const;
 
 for (const { path, allowed } of ONE_ROLE_PAGES) {
