@@ -8,6 +8,7 @@ import { isValidEmail, parseNewPassword, parseSignIn, parseSignUp } from "@/lib/
 import { safeNextPath } from "@/lib/auth/roles";
 import { destinationForUser } from "@/server/session";
 import { siteOrigin } from "@/server/origin";
+import { startActivityCookie } from "@/server/activity-cookie";
 
 const SIGN_IN_FAILED = "Email or password is incorrect.";
 
@@ -29,6 +30,9 @@ export async function signIn(_prev: FormState, form: FormData): Promise<FormStat
     reportError("sign in rejected", error);
     return { status: "error", message: SIGN_IN_FAILED, values: { email } };
   }
+
+  // A fresh activity cookie: the idle and 12-hour limits start now (see "Sessions" in docs/database-reference.md).
+  await startActivityCookie(supabase, data.session?.access_token);
 
   let destination: string;
   try {
@@ -71,7 +75,10 @@ export async function signUp(_prev: FormState, form: FormData): Promise<FormStat
   }
 
   // If email confirmation is switched off in Supabase, the person is already signed in.
-  if (data?.session && data.user) redirect(await destinationForUser(supabase, data.user.id, null));
+  if (data?.session && data.user) {
+    await startActivityCookie(supabase, data.session.access_token);
+    redirect(await destinationForUser(supabase, data.user.id, null));
+  }
   redirect("/sign-up/check-email");
 }
 
