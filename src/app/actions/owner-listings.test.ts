@@ -1,21 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSupabase, redirectTarget, type Call, type Reply } from "@/test/fake-supabase";
 import type { Role } from "@/lib/auth/roles";
-import { LISTING_INSERT_COLUMNS, createMessage } from "@/lib/listings/create";
+import { LISTING_INSERT_COLUMNS, ROOM_INSERT_COLUMNS, createMessage } from "@/lib/listings/create";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const current: { client: unknown } = { client: null };
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => current.client }));
 
-import { createListingAction } from "./owner-listings";
+import { addRoomAction, createListingAction } from "./owner-listings";
 
 const NEW_ID = "77777777-7777-4777-8777-777777777777";
 const BIZ = "88888888-8888-4888-8888-888888888888";
 const BIZ2 = "89898989-8989-4989-8989-898989898989";
 const OTHER_BIZ = "86868686-8686-4686-8686-868686868686";
 
-type Setup = { businesses?: string[]; insertError?: unknown; found?: boolean; over?: (c: Call) => Reply | undefined };
+type Setup = {
+  businesses?: string[];
+  insertError?: unknown;
+  found?: boolean;
+  /** The listing read before a write: whose business it belongs to, its state and rooms. */
+  listing?: { partner_id?: string; moderation?: string; rooms?: number } | null;
+  roomError?: unknown;
+  over?: (c: Call) => Reply | undefined;
+};
 
 function signIn(role: Role | null, s: Setup = {}) {
   const fake = fakeSupabase(role, (c) => {
@@ -23,7 +31,13 @@ function signIn(role: Role | null, s: Setup = {}) {
     if (o) return o;
     if (c.table === "partners") return { data: (s.businesses ?? [BIZ]).map((id, i) => ({ id, business_name: `Demo Lettings ${i + 1}` })) };
     if (c.table === "listings" && c.op === "insert") return s.insertError ? { error: s.insertError } : { data: null };
+    if (c.table === "listings" && c.op === "select" && c.columns === "id, partner_id, moderation, rooms(id)") {
+      if (s.listing === null) return { data: null };
+      const l = s.listing ?? {};
+      return { data: { id: NEW_ID, partner_id: l.partner_id ?? BIZ, moderation: l.moderation ?? "draft", rooms: Array.from({ length: l.rooms ?? 0 }, (_, i) => ({ id: `r${i}` })) } };
+    }
     if (c.table === "listings" && c.op === "select") return { data: s.found === false ? [] : [{ id: NEW_ID }] };
+    if (c.table === "rooms" && c.op === "insert") return s.roomError ? { error: s.roomError } : { data: null };
     return undefined;
   });
   current.client = fake.client;
@@ -130,5 +144,69 @@ describe("createListingAction", () => {
     const out = (await run()) as { code?: string; message?: string };
     expect(out.code).toBe("SAVED_NOT_FOUND");
     expect(out.message).toBe(createMessage("SAVED_NOT_FOUND"));
+  });
+});
+
+const ROOM = { listing_id: NEW_ID, room_number: "B-12", room_type: "double", floor: "1", wing: "", gender: "", price: "1350" };
+const addRoom = (fields: Record<string, string> = ROOM) => addRoomAction(idle, form(fields)).catch((e: unknown) => e);
+
+describe("addRoomAction", () => {
+  it.each<Role>(["student", "university_admin", "technician", "system_admin"])("refuses a %s before any data is read", async (role) => {
+    const fake = signIn(role);
+    expect(redirectTarget(await addRoom())).toBe("/no-access");
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("sends a signed-out visitor to sign in before any data is read", async () => {
+    const fake = signIn(null);
+    expect(redirectTarget(await addRoom())).toMatch(/^\/sign-in/);
+    expect(fake.dataCalls()).toEqual([]);
+  });
+
+  it("inserts the room with capacity from the room type and never inserts beds", async () => {
+    const fake = signIn("owner");
+    const out = (await addRoom({ ...ROOM, capacity: "9" })) as { status: string; message?: string };
+    expect(out).toEqual({ status: "success", message: "Room B-12 added: double room with 2 beds (A, B)." });
+    const insert = fake.calls.find((c) => c.op === "insert");
+    expect(insert?.table).toBe("rooms");
+    expect(Object.keys(insert?.payload as object).sort()).toEqual([...ROOM_INSERT_COLUMNS].sort());
+    expect((insert?.payload as { capacity: number }).capacity).toBe(2);
+    expect(fake.calls.some((c) => c.table === "beds")).toBe(false);
+  });
+
+  it("checks the listing is the owner's own before the insert", async () => {
+    const fake = signIn("owner");
+    await addRoom();
+    const order = fake.dataCalls().map((c) => `${c.table}:${c.op}`);
+    expect(order).toEqual(["partners:select", "listings:select", "rooms:insert"]);
+  });
+
+  it("refuses another owner's listing without writing", async () => {
+    const fake = signIn("owner", { listing: { partner_id: OTHER_BIZ } });
+    const out = (await addRoom()) as { code?: string; message?: string };
+    expect(out.code).toBe("NOT_ALLOWED");
+    expect(out.message).toBe(createMessage("NOT_ALLOWED"));
+    expect(fake.calls.some((c) => c.op === "insert")).toBe(false);
+  });
+
+  it("refuses a listing it cannot read", async () => {
+    const fake = signIn("owner", { listing: null });
+    expect(((await addRoom()) as { code?: string }).code).toBe("NOT_ALLOWED");
+    expect(fake.calls.some((c) => c.op === "insert")).toBe(false);
+  });
+
+  it("shows a duplicate room number on the room number field", async () => {
+    signIn("owner", { roomError: { code: "23505", message: 'duplicate key value violates unique constraint "rooms_listing_id_room_number_key"' } });
+    const out = (await addRoom()) as { code?: string; fieldErrors?: Record<string, string>; errorRef?: string };
+    expect(out.code).toBe("ROOM_NUMBER_TAKEN");
+    expect(out.fieldErrors?.room_number).toBe(createMessage("ROOM_NUMBER_TAKEN"));
+    expect(out.errorRef).toMatch(/^REF-/);
+  });
+
+  it("checks the form before reading anything", async () => {
+    const fake = signIn("owner");
+    const out = (await addRoom({ ...ROOM, price: "0" })) as { fieldErrors?: Record<string, string> };
+    expect(out.fieldErrors?.price).toBe("Enter an amount greater than K0.");
+    expect(fake.dataCalls()).toEqual([]);
   });
 });

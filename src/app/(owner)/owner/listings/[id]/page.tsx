@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
+import { AddRoomForm } from "@/components/owner/AddRoomForm";
 import { ConfirmAvailability } from "@/components/owner/ConfirmAvailability";
 import { RoomsBoard, type BoardRoom } from "@/components/owner/RoomsBoard";
 import { BedCounts } from "@/components/ui/BedCounts";
@@ -139,10 +140,13 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
               {rooms.length ? (
                 <RoomsBoard listingId={listing.id} rooms={rooms} unitLabel={perUnit(listing.rent_unit)} />
               ) : (
-                <EmptyState icon="bed" title="This property has no rooms yet." />
+                <EmptyState icon="bed" title="This property has no rooms yet.">
+                  Add a room below. Its beds are created from the room type.
+                </EmptyState>
               )}
             </div>
           </section>
+          <AddRoomForm listingId={listing.id} unitLabel={perUnit(listing.rent_unit)} />
         </>
       ) : null}
     </div>

@@ -5,8 +5,9 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { reportError } from "@/lib/errors";
 import type { FieldErrors } from "@/lib/validation";
-import { createMessage, parseNewListing } from "@/lib/listings/create";
-import { newestDraftId, ownerBusinesses } from "@/server/owner";
+import { bedLabels, createMessage, parseNewListing, parseNewRoom } from "@/lib/listings/create";
+import { ROOM_TYPE_LABEL } from "@/lib/listings/labels";
+import { newestDraftId, ownerBusinesses, ownerListingForWrite, type ListingForWrite } from "@/server/owner";
 import { requireRole } from "@/server/session";
 
 /**
@@ -31,6 +32,21 @@ function failed(context: string, err: unknown, values?: OwnerListingState["value
 
 function refused(code: string, values?: OwnerListingState["values"]): OwnerListingState {
   return { status: "error", code, message: createMessage(code), values };
+}
+
+function refresh(listingId: string) {
+  revalidatePath("/owner", "layout");
+  revalidatePath(`/owner/listings/${listingId}`);
+}
+
+/** The owner's own listing, or null. Reads the owner's businesses first, then the listing. */
+async function ownListing(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, listingId: string): Promise<ListingForWrite | null> {
+  const businesses = await ownerBusinesses(supabase, userId);
+  return ownerListingForWrite(
+    supabase,
+    businesses.map((b) => b.id),
+    listingId,
+  );
 }
 
 /** The typed values, for refilling the form. Files are never sent by these forms. */
@@ -77,4 +93,34 @@ export async function createListingAction(_prev: OwnerListingState, form: FormDa
   }
   revalidatePath("/owner", "layout");
   redirect(`/owner/listings/${newId}?created=1`);
+}
+
+/**
+ * Add a room. Capacity comes from the room type (parseNewRoom), and the database creates the beds from it.
+ * Beds are never inserted by the app. Inserted without RETURNING: nothing is needed back, the page reloads.
+ */
+export async function addRoomAction(_prev: OwnerListingState, form: FormData): Promise<OwnerListingState> {
+  const session = await requireRole("owner", "/owner/listings");
+  const values = valuesOf(form);
+  const parsed = parseNewRoom(form);
+  if (!parsed.ok) return { status: "error", message: parsed.errors.form ?? "Check the highlighted fields.", fieldErrors: parsed.errors, values };
+  const row = parsed.data;
+  try {
+    const supabase = await createClient();
+    if (!(await ownListing(supabase, session.userId, row.listing_id))) return refused("NOT_ALLOWED", values);
+    const { error } = await supabase.from("rooms").insert(row);
+    if (error) {
+      const out = failed("add room", error, values);
+      return out.code === "ROOM_NUMBER_TAKEN" ? { ...out, fieldErrors: { room_number: out.message } } : out;
+    }
+    refresh(row.listing_id);
+    const beds = bedLabels(row.room_type);
+    return {
+      status: "success",
+      message: `Room ${row.room_number} added: ${ROOM_TYPE_LABEL[row.room_type].toLowerCase()} room with ${beds.length === 1 ? "1 bed (A)" : `${beds.length} beds (${beds.join(", ")})`}.`,
+    };
+  } catch (err) {
+    unstable_rethrow(err);
+    return failed("add room", err, values);
+  }
 }
