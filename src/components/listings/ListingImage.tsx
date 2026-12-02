@@ -1,9 +1,13 @@
+import Image from "next/image";
 import { buildingArt } from "@/lib/listings/art";
 
 /**
- * The one place a listing picture is drawn. Today it draws a placeholder building, picked from the listing id.
- * When real photos exist, pass `src` (or look it up here) and every page switches over with this one change.
+ * The one place a listing picture is drawn: the owner's photo when `src` is given, otherwise a placeholder building
+ * picked from the listing id.
  *
+ * src: a public photo address (only the Supabase photo bucket is allowed in next.config.ts). The photo fills its
+ *   parent, which must have position: relative and a fixed shape (aspect-ratio or height), so nothing jumps.
+ * sizes: how wide the picture is shown, so the browser fetches the right size.
  * alt: describe the picture for screen readers. Pass "" when the listing name is already next to it.
  * variant: gives a different picture for the same listing (gallery views), still stable between visits.
  */
@@ -11,17 +15,20 @@ export function ListingImage({
   id,
   alt,
   src,
+  sizes = "(max-width: 40rem) 100vw, 22rem",
+  eager = false,
   variant,
 }: {
   id: string;
   alt: string;
   src?: string | null;
+  sizes?: string;
+  /** The first picture on a page: fetched straight away instead of lazily. */
+  eager?: boolean;
   variant?: string;
 }) {
   if (src) {
-    // Plain img on purpose: no image host is configured yet. Swap for next/image when photos have a home.
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt={alt} loading="lazy" />;
+    return <Image src={src} alt={alt} fill sizes={sizes} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} className="photo" />;
   }
 
   const art = buildingArt(variant ? `${id}:${variant}` : id);
