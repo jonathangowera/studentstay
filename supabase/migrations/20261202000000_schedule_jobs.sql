@@ -1,4 +1,4 @@
--- StudentStay: scheduled jobs (review before applying; not applied yet)
+-- StudentStay: scheduled jobs (applied to the live database on 2 Dec 2026, after the demo reset)
 -- Run the demo reset (demo_reset_before_schedule.sql) FIRST, otherwise the
 -- first run expires all 18 seeded holds and escalates 3 overdue tickets.
 
