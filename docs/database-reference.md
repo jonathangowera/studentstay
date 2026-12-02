@@ -154,6 +154,16 @@ Server only (service role). Called by the allocation engine's server action, nev
 
 Server only (service role, scheduled jobs). Never call from the browser: `expire_holds()`, `escalate_overdue_tickets()`, `_commit_booking`, `_notify`, `_release_beds`, `log_audit`.
 
+## Scheduled jobs (pg_cron)
+Migration `20261202000000_schedule_jobs.sql` turns on the `pg_cron` extension and schedules two jobs in the database. Times are cron times in UTC.
+
+| Job name | Runs | Calls | What it does |
+|---|---|---|---|
+| `studentstay-expire-holds` | Every 15 minutes (`*/15 * * * *`) | `expire_holds()` | A held bed whose `hold_expires_at` has passed becomes `available` ("Hold expired"). The application behind it, if `accepted` or `approved`, becomes `expired` ("The bed hold expired"). |
+| `studentstay-escalate-tickets` | Every hour, on the hour (`0 * * * *`) | `escalate_overdue_tickets()` | An `assigned` or `in_progress` repair past its `due_at` becomes `escalated` ("Past its target time"). |
+
+So a hold can outlive its `hold_expires_at` by up to 15 minutes, and a repair can stay unescalated for up to an hour after its target time. See the payment note under "Known gaps".
+
 ## The allocation engine (slice S5)
 Code: `src/lib/allocation/engine.ts` (pure, unit tested), loader `src/server/allocation/load.ts`, steps `src/server/allocation/run.ts`.
 1. Order: `requireRole('university_admin')`, then with the administrator's OWN session read the application (university allocation, their institution, `submitted`) and the active rule. Only then the service role loads the pool and calls `record_recommendation` with `p_run_by` = the administrator. Decisions (`decide_allocation`) and `confirm_student_number` always use the administrator's own session. The service-role client (`src/server/supabase-admin.ts`) is imported only under `src/server/allocation/`.
@@ -200,7 +210,7 @@ Rules the screens follow:
 - Payments (code: `src/lib/payments/`, `src/server/payments.ts`, `src/app/actions/payments.ts`):
   - Every payment screen and receipt shows "Demonstration payment. No real money moves." There are no number fields. The student picks Mobile money or Card; the form sends only the application reference and the method key.
   - The pay action runs in this order: `requireRole('student')`, the form, the student's own application, a fresh `deposit_quote` and the student's earlier deposits, the checks below, then `record_simulated_payment` with the quoted amount. Any amount in the form is ignored.
-  - The app checks first: a successful deposit already exists (`ALREADY_PAID`), no quote (`NO_QUOTE`), `hold_expires_at` has passed (`HOLD_EXPIRED`). The database also refuses a second deposit: `record_simulated_payment` raises `ALREADY_PAID`, and the unique index `payments_one_successful_deposit` raises `23505` when two presses race. `src/lib/errors.ts` maps both to `ALREADY_PAID`, so the student sees the same message. The database does not check an expired hold. The 72 hour `deposit_due_at` of an approved booking is shown as "Pay by" but not enforced.
+  - The app checks first: a successful deposit already exists (`ALREADY_PAID`), no quote (`NO_QUOTE`), `hold_expires_at` has passed (`HOLD_EXPIRED`). The database also refuses a second deposit: `record_simulated_payment` raises `ALREADY_PAID`, and the unique index `payments_one_successful_deposit` raises `23505` when two presses race. `src/lib/errors.ts` maps both to `ALREADY_PAID`, so the student sees the same message. The database does not check an expired hold: until `studentstay-expire-holds` has run, only the app's `HOLD_EXPIRED` check stops a late deposit. The 72 hour `deposit_due_at` of an approved booking is shown as "Pay by" but not enforced.
   - Owner moves come from `state_transitions` for `payment`, narrowed to `successful` (Mark received) and `failed` (Mark failed), and only on a payment whose booking or private application is on the owner's own listing. Mark failed needs a reason (at most 500 characters), saved in `payments.status_reason` in the same update as the status. Mark received sets `status_reason` to null. The owner payments page shows the reason under a Failed pill.
 - Owner listing page (`/owner/listings/[id]`): after the owner's own listing is found, and only when it is Suspended or Requires review, the page calls `owner_moderation_note` with the owner's own session and shows the note under the moderation pill ("Note from the moderator"). With no note it says "The moderator did not add a note." Another owner's listing is still not found, and its note is never asked for. If the note fails to load, the rest of the page still works.
 - Counts use `count: 'exact', head: true` requests, so the 1,000-row page limit never cuts a total short.
@@ -271,7 +281,7 @@ Owner decision messages (`src/lib/owner/messages.ts`): `BED_UNAVAILABLE` "That b
 Also expect `23514` (a check failed) and `23P01` (an overlap).
 
 ## Defaults the database already applies
-Hold 48 hours for an accepted private application. Listing is stale after 30 days. Ticket target time: high 24 hours, medium 3 days, low 7 days. Reopen within 7 days. Documents keep a retention date 90 days out. A booking made without dates is 180 days from today. Not enforced yet: the 72 hour deposit deadline (`bookings.deposit_due_at` is stored only), the retention deletion job, the scheduled jobs.
+Hold 48 hours for an accepted private application. Listing is stale after 30 days. Ticket target time: high 24 hours, medium 3 days, low 7 days. Reopen within 7 days. Documents keep a retention date 90 days out. A booking made without dates is 180 days from today. Holds expire and overdue repairs escalate through the scheduled jobs (see "Scheduled jobs (pg_cron)"). Not enforced yet: the 72 hour deposit deadline (`bookings.deposit_due_at` is stored only), the retention deletion job.
 
 ## Sessions
 Session expiry is not enforced yet. The PRD default (OD-04: 30 minutes for staff, 12 hours for students) needs Supabase Pro or app-side enforcement. Revisit before real data.
@@ -293,4 +303,4 @@ Session expiry is not enforced yet. The PRD default (OD-04: 30 minutes for staff
 - Notification links written by the database use `/applications/<reference>`. The app redirects them to `/student/applications/<reference>` (only for references like `APP-2026-0412`).
 - `submit_application` reads institution and student number from the student's profile, not the application. The apply wizard saves them to the profile first, which resets the profile's confirmation (`student_number_matched`).
 - `record_simulated_payment` always writes `successful`, so nothing creates a `pending` payment yet and the owner's Mark received and Mark failed do not appear on demo data. They are built and tested for when pending payments exist.
-- The database does not refuse a deposit after `hold_expires_at`. The pay action checks it (`HOLD_EXPIRED`).
+- A hold expiring does not by itself stop the deposit being paid after `hold_expires_at`. The database changes nothing at that moment: the bed stays held and the application stays `accepted` or `approved` until `studentstay-expire-holds` next runs, up to 15 minutes later. In that window the app-level check covers it: the pay action refuses with `HOLD_EXPIRED` before it calls the database.
