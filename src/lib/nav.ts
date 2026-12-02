@@ -22,6 +22,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { href: "/owner/bookings", label: "Bookings" },
     { href: "/owner/tickets", label: "Maintenance" },
     { href: "/owner/payments", label: "Payments" },
+    { href: "/owner/reports", label: "Reports" },
     { href: "/owner/announcements", label: "Announcements" },
     { href: "/owner/notifications", label: "Notifications" },
     { href: "/owner/profile", label: "Profile" },

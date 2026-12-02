@@ -1349,3 +1349,9 @@ input[type="file"] { max-width: 100%; font: inherit; font-size: 0.875rem; }
 /* announcements: plain text with line breaks kept */
 .plain { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .ann-preview { border: 1px solid var(--line); border-radius: var(--r2); padding: 0.75rem; display: grid; gap: 0.35rem; background: var(--surface-2); }
+
+/* reports: two-column figure tables that wrap instead of scrolling */
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--gap); }
+.rp-tbl { min-width: 0; }
+.rp-tbl th[scope="row"] { font-weight: 500; font-size: 0.875rem; color: var(--ink); white-space: normal; text-transform: none; }
+.rp-tbl .num { text-align: right; white-space: nowrap; }
