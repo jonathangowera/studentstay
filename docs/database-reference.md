@@ -128,7 +128,8 @@ Any other change raises `INVALID_TRANSITION`. They are rows in `state_transition
 - `beds.state`, `state_note`: owners for their own listing, administrators for their own hostel. Changes must follow the allowed list.
 - `maintenance_tickets`: create (student with a live booking); owner or administrator can edit priority, access notes, due date.
 - `payments.status` and `payments.status_reason`: the owner of that tenancy only.
-- Not writable at all from the browser: `bookings`, `allocation_*`, `audit_events`, `application_events`, `ticket_events`, `state_transitions`, any `status` or `moderation` column.
+- `allocation_rules` (university administrators, their own institution, through `rule_all`): insert institution_id, name, version, hard_constraints, the five weights, active, created_by; update name, hard_constraints, the five weights, active. The app never updates `active` directly: it calls `activate_allocation_rule`. See "Allocation rule versions" below.
+- Not writable at all from the browser: `bookings`, `allocation_runs`, `allocation_candidates`, `audit_events`, `application_events`, `ticket_events`, `state_transitions`, any `status` or `moderation` column.
 
 ## Server-side actions (call with `supabase.rpc('name', {...})`)
 | Function | Who | Notes |
@@ -146,6 +147,7 @@ Any other change raises `INVALID_TRANSITION`. They are rows in `state_transition
 | `confirm_student_number(p_student)` | university administrator of that institution | Writes `profiles.student_number_confirmed` to the audit log. |
 | `owner_moderation_note(p_listing)` | owner of the listing | Returns the listing's `moderation_note`, or null when the caller does not own the listing. Read only. |
 | `publish_announcement(p_id)` | the author | Returns the number of recipients. |
+| `activate_allocation_rule(p_rule)` | university administrator of the rule's institution (or system administrator), through `rule_all` | Makes one version active and the institution's other versions inactive, in one step. Raises `RULE_NOT_FOUND` (no such rule, or not readable) and `NOT_ALLOWED` (42501). Since `20261202020000_rule_versions.sql`. |
 
 Server only (service role). Called by the allocation engine's server action, never from the browser:
 | Function | Notes |
@@ -175,6 +177,7 @@ Code: `src/lib/allocation/engine.ts` (pure, unit tested), loader `src/server/all
 7. Scores 0 to 100, one decimal: room type 100 or 40; budget 100 up to the budget, then 100 - (ratio - 1) * 250 up to 1.2, then 0; distance max(0, 100 - 5 * km); facilities share of the preferred ones (100 if none); availability 100 up to 7 days, 100 - (days - 7) * 40 / 23 up to 30, then 30. Total = weighted sum / 100, two decimals, half up.
 8. Ranking: total, then room number (numerically), then bed label. Top 5 kept with a bed each; excluded rooms kept with their reason, at most 300.
 9. Recommendation is not allocation. A booking exists only after `decide_allocation`.
+10. There is no preview of a draft rule. The pool of rooms needs the service role (it reads `beds.held_for_application_id`), so trying a draft on an application before activating it is not built.
 
 ## Demo dashboards (owner, technician, system administrator)
 Every read and write uses the signed-in person's own session. No service role.
@@ -202,6 +205,7 @@ Every read and write uses the signed-in person's own session. No service role.
 | `/owner/notifications`, `/admin/notifications`, `/technician/notifications`, `/system/notifications` (and `/student/notifications`) | every role, own page only | own `notifications` (id, kind, title, body, link, read_at, created_at) | `notifications.read_at` only, own rows only |
 | `/owner/reports`, `/owner/reports/export` | owner | see "Reports" below | none |
 | `/admin/reports`, `/admin/reports/export` | university administrator | see "Reports" below | none |
+| `/admin/rules`, `/admin/rules/new` (`?from=<id>` to copy), `/admin/rules/[id]` | university administrator (their institution) | `allocation_rules` (named columns, `institution_id` = theirs); a head count of `allocation_runs` per rule id | insert into `allocation_rules` (next version, `active` false); update a draft's name, hard_constraints and weights; `activate_allocation_rule` |
 | `/owner/tickets`, `/admin/tickets` | owner; university administrator | the listings they look after (owner: own businesses; administrator: `listing_distances.partnered` for their institution plus hostels it runs), every `maintenance_tickets` row on them, `list_technicians()` for names, `state_transitions` for `ticket` | `assign_ticket` (offered only when the table allows a move to `assigned`, technician chosen from `list_technicians()`); `set_ticket_status(..., 'escalated')` with a reason (only when the table allows it) |
 | `/system/listings` | system administrator | every listing with `partners(business_name)` and beds by state, `state_transitions` for `listing` | `moderate_listing(..., 'published')` only from `awaiting_moderation`; `moderate_listing(..., 'suspended', note)` with a reason; `submit_listing_for_moderation` ("Return to moderation") for `suspended` or `requires_review` |
 | `/system/users` | system administrator | `profiles` (name, role, institution name). Read only; no contact details | none |
@@ -261,6 +265,14 @@ Rules the screens follow:
   - Owner: beds by state per property (always now, from the nested listings read), bookings by state, payments by status with the total received and failed (row-level security limits payments to the owner's private applications and bookings), repair requests by status.
   - University administrator (their institution): applications by status; Allocated (`approved`), Accepted by the owner (`accepted`), Declined, No eligible room; the median hours from `submitted_at` to the first `application_events` change to approved, accepted, declined or no eligible room; documents by review decision; repairs at hostels their institution runs; deposits by status with amounts.
   - CSV: `GET /owner/reports/export` and `GET /admin/reports/export` run `requireRole` first, then the same reads. `text/csv`, `Content-Disposition: attachment; filename="studentstay-<owner|admin>-report-<YYYY-MM-DD>.csv"`, no caching. Every text cell is quoted with quotes doubled; text starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe so a spreadsheet does not run it as a formula.
+- Allocation rule versions (code: `src/lib/rules/`, `src/server/rules.ts`, `src/app/actions/rules.ts`, `src/components/rules/`; database side from `20261202020000_rule_versions.sql`):
+  - States shown: Active; Used (used by N runs): not active, at least one `allocation_runs` row; Draft: not active, never used. Runs are counted with `head: true` per rule id, with the administrator's own session.
+  - Only a draft can be edited. Active and used versions show View, "Copy to new version" and (when not active) Activate. The trigger `allocation_rules_freeze` refuses a change to name, hard_constraints or a weight on an active or used rule (`RULE_LOCKED`), so a past recommendation can always be explained by the rule it was made with.
+  - New version: filled from the active version (or the version being copied). The action reads the institution's versions and inserts version = highest + 1, `active` false, `created_by` = the administrator, `institution_id` from their profile (never from the form). Two saves at once: the unique (institution_id, version) refuses the second (`VERSION_TAKEN`).
+  - Edit: `requireRole`, the form, a re-read of the version in their institution, refused unless it is a draft, then an update of the editable columns only with `.eq('institution_id', <theirs>).eq('active', false)`. No row back counts as `RULE_LOCKED`.
+  - Weights: whole numbers 0 to 100, total exactly 100. The form shows "Total: N of 100" with what to add or remove, and Save stays disabled until the total is 100. The server checks again, and so does the database (`23514`).
+  - Hard rules: the five switches are always all written. The form explains each one and what turning it off does, and warns that turning one off lets rooms that break it appear in recommendations.
+  - Activate: any version that is not active, after a native dialog (it replaces version N for new matching runs; existing recommendations keep their rule; the weights). The action re-reads the version, then calls only `activate_allocation_rule`, never two updates.
 - Counts use `count: 'exact', head: true` requests, so the 1,000-row page limit never cuts a total short.
 
 ## Error codes
@@ -348,6 +360,11 @@ App-level checks (not raised by the database, mapped in `src/lib/errors.ts`):
 | `NOT_ALLOWED` or `42501` (announcement) | Not the author, or an audience the person may not target (checked before the insert, and by `ann_insert`) | You cannot send an announcement to that audience. |
 | `SEND_FAILED` (announcement) | The row was saved but `publish_announcement` failed for another reason | The announcement was saved but not sent. Press Send to try again. |
 | `ANNOUNCEMENT_NOT_FOUND` | Send again on an announcement that is not the person's own | We could not find that announcement. |
+| `RULE_LOCKED` (from `allocation_rules_freeze`, also checked before the call) | Editing a version that is active or used by a run, or a draft that became active in the meantime | This version is active or has been used for matching, so it cannot be changed. Copy it to a new version instead. |
+| `RULE_NOT_FOUND` (from `activate_allocation_rule`, also checked before the call) | No such version in the administrator's institution | We could not find that rule version. |
+| `NOT_ALLOWED` or `42501` (rules) | Not the administrator's institution | You can only change your own institution's allocation rules. |
+| `VERSION_TAKEN` (SQLSTATE `23505` on `allocation_rules_institution_id_version_key`) | Two new versions saved at the same moment | Someone saved a new version at the same moment. Nothing was saved. Please try again. |
+| `ALREADY_ACTIVE` (checked before the call) | Activate on the active version | This version is already active. |
 | `REOPEN_WINDOW_PASSED` (student, checked before the call) | More than 7 days since completion, or `state_transitions` has no `completed` to `reopened` | This request can no longer be reopened. Please report a new one. |
 
 Owner decision messages (`src/lib/owner/messages.ts`): `BED_UNAVAILABLE` "That bed is no longer free. Nothing was saved. Choose another bed.", `BED_REQUIRED` "Choose the bed to hold.", `NOTE_REQUIRED` "Give a reason. The student sees it.", `NOT_ALLOWED` "You can only decide applications sent to your own properties." On success: "A bed is held for 48 hours. The student must now pay the demonstration deposit to confirm it."

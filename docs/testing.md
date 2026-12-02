@@ -81,6 +81,15 @@ There is no automatic test that sends an announcement, because sent announcement
 4. Sign in as `platform.admin@example.com`. Announcements also offers Everyone on StudentStay. Notifications works the same.
 5. Reports: as rachael open Reports, switch the period and download the CSV; as johnson the same. Open the CSV: only counts and amounts, no names.
 
+### Allocation rule versions (manual)
+There is no automatic test that saves or activates a rule, because a saved version cannot be deleted and an activated one changes the next matching run. Agree it with the team first. There is no preview step: trying a draft on an application is not built (it would need the service role).
+1. Sign in as `johnson.kawemba@example.com` and open Allocation rules. Each version shows Active, Draft or Used by N runs. The active version and used versions offer View and Copy to new version, not Edit.
+2. Press New version. The form is filled from the active version. Change two weights so the total is 95: the total reads "Total: 95 of 100. Add 5." and Save as a draft stays disabled. Fix it to 100 and turn off Budget ceiling: a warning appears. Save. The page shows "Saved as version N, a draft."
+3. Back on Allocation rules, the new version shows Draft with Edit and Activate. Open it, change the name, Save changes.
+4. Press Activate. The dialog says it replaces the current version for new matching runs, that existing recommendations keep their rule, and lists the weights. Go back closes it with nothing changed. Activate again and confirm. The new version is Active and the old one is no longer active. Open the new version: it is read only now.
+5. Put things back: Activate the previous version from its row. Your draft stays as a version (it cannot be deleted).
+6. Sign in as `natasha.mwale@example.com` and open `/admin/rules` and `/admin/rules/new`: both go to the no-access page.
+
 ### Warning: the writes project changes the live demo data
 There is one Supabase project, and the end-to-end tests use it. `npm run e2e:writes` with `E2E_ALLOW_WRITES=1` really approves APP-2026-0412, creates a booking and records a simulated deposit payment. The app cannot undo this. Putting the demo data back needs SQL by the project owner. Run it only when the team agrees, and tell the team afterwards. Never set `E2E_ALLOW_WRITES=1` in `.env.e2e` for everyday use.
 
