@@ -120,7 +120,7 @@ export type Rule = {
   w_availability: number;
 };
 
-const RULE_COLUMNS = "id, name, version, active, created_at, hard_constraints, w_room_type, w_budget, w_distance, w_facilities, w_availability" as const;
+export const RULE_COLUMNS ="id, name, version, active, created_at, hard_constraints, w_room_type, w_budget, w_distance, w_facilities, w_availability" as const;
 
 export async function applicationForReview(supabase: Client, reference: string): Promise<ReviewApplication | null> {
   const { data, error } = await supabase
