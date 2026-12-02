@@ -9,7 +9,7 @@ import type { Role } from "@/lib/auth/roles";
 export type Call = { table?: string; rpc?: string; storage?: string; op: string; payload?: unknown; filters: string[]; columns?: string };
 export type Reply = { data?: unknown; error?: unknown; count?: number | null };
 
-const METHODS = ["select", "insert", "update", "eq", "neq", "in", "is", "or", "order", "limit", "range", "maybeSingle", "single"];
+const METHODS = ["select", "insert", "update", "eq", "neq", "gte", "not", "in", "is", "or", "order", "limit", "range", "maybeSingle", "single"];
 
 export const USER_ID = "99999999-9999-4999-8999-999999999999";
 

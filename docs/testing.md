@@ -73,6 +73,14 @@ There is no automatic upload test, because files cannot be deleted from the app.
 5. Back as natasha: the document shows Resubmission required, the note and Upload again. Upload a new file: it becomes current and the old one moves to Earlier uploads.
 6. Sign in as `rachael.musongo@example.com`, open a property and upload a Proof of ownership under Owner documents. As johnson, open Property ownership: it is there only if the property is partnered with UNZA. Verifying it changes the property's public badge.
 
+### Announcements (manual)
+There is no automatic test that sends an announcement, because sent announcements and their notifications cannot be removed from the app. Agree it with the team first, and use invented text only.
+1. Sign in as `rachael.musongo@example.com`. Announcements offers only Tenants of a property, with her own properties. Write a title and a message with two lines, press Review and send. The dialog shows "To: Tenants of <property>" and the text. Send. The list shows Sent and "Sent to N people" (N can be 0 if nobody has a reserved or occupied booking there).
+2. Sign in as `johnson.kawemba@example.com`. Announcements offers Everyone at UNZA (students and staff), Everyone with a role (Students or University administrators at UNZA) and Tenants of a property. Send one to All students at UNZA.
+3. Sign in as `natasha.mwale@example.com`. Notifications shows both announcements (if she is a tenant of rachael's property), as plain text with the line break kept and no Open button. The count next to Notifications goes down after Mark as read.
+4. Sign in as `platform.admin@example.com`. Announcements also offers Everyone on StudentStay. Notifications works the same.
+5. Reports: as rachael open Reports, switch the period and download the CSV; as johnson the same. Open the CSV: only counts and amounts, no names.
+
 ### Warning: the writes project changes the live demo data
 There is one Supabase project, and the end-to-end tests use it. `npm run e2e:writes` with `E2E_ALLOW_WRITES=1` really approves APP-2026-0412, creates a booking and records a simulated deposit payment. The app cannot undo this. Putting the demo data back needs SQL by the project owner. Run it only when the team agrees, and tell the team afterwards. Never set `E2E_ALLOW_WRITES=1` in `.env.e2e` for everyday use.
 

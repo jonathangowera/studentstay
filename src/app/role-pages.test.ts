@@ -27,6 +27,16 @@ import OwnerBookings from "./(owner)/owner/bookings/page";
 import AdminBookings from "./(admin)/admin/bookings/page";
 import StudentDocuments from "./(student)/student/documents/page";
 import AdminDocuments from "./(admin)/admin/documents/page";
+import OwnerAnnouncements from "./(owner)/owner/announcements/page";
+import AdminAnnouncements from "./(admin)/admin/announcements/page";
+import SystemAnnouncements from "./(system)/system/announcements/page";
+import OwnerNotifications from "./(owner)/owner/notifications/page";
+import AdminNotifications from "./(admin)/admin/notifications/page";
+import TechnicianNotifications from "./(technician)/technician/notifications/page";
+import SystemNotifications from "./(system)/system/notifications/page";
+import StudentNotifications from "./(student)/student/notifications/page";
+import OwnerReports from "./(owner)/owner/reports/page";
+import AdminReports from "./(admin)/admin/reports/page";
 import SystemListings from "./(system)/system/listings/page";
 import SystemUsers from "./(system)/system/users/page";
 import StudentApplication from "./(student)/student/applications/[reference]/page";
@@ -67,6 +77,16 @@ const PAGES: { name: string; role: Role; page: AnyPage; params: Record<string, s
   { name: "/admin/bookings", role: "university_admin", page: AdminBookings as unknown as AnyPage, params: {} },
   { name: "/student/documents", role: "student", page: StudentDocuments as unknown as AnyPage, params: {} },
   { name: "/admin/documents", role: "university_admin", page: AdminDocuments as unknown as AnyPage, params: {} },
+  { name: "/owner/announcements", role: "owner", page: OwnerAnnouncements as unknown as AnyPage, params: {} },
+  { name: "/admin/announcements", role: "university_admin", page: AdminAnnouncements as unknown as AnyPage, params: {} },
+  { name: "/system/announcements", role: "system_admin", page: SystemAnnouncements as unknown as AnyPage, params: {} },
+  { name: "/owner/notifications", role: "owner", page: OwnerNotifications as unknown as AnyPage, params: {} },
+  { name: "/admin/notifications", role: "university_admin", page: AdminNotifications as unknown as AnyPage, params: {} },
+  { name: "/technician/notifications", role: "technician", page: TechnicianNotifications as unknown as AnyPage, params: {} },
+  { name: "/system/notifications", role: "system_admin", page: SystemNotifications as unknown as AnyPage, params: {} },
+  { name: "/student/notifications", role: "student", page: StudentNotifications as unknown as AnyPage, params: {} },
+  { name: "/owner/reports", role: "owner", page: OwnerReports as unknown as AnyPage, params: {} },
+  { name: "/admin/reports", role: "university_admin", page: AdminReports as unknown as AnyPage, params: {} },
 ];
 
 const props = (params: Record<string, string>) => ({ params: Promise.resolve(params), searchParams: Promise.resolve({}) });

@@ -18,7 +18,8 @@ export async function AppShell({ area, children }: { area: Role; children: React
   const session = await getSession();
   const showNav = session?.role === area;
   let items = NAV[area];
-  if (showNav && session && area === "student") {
+  const notificationsHref = `${ROLE_HOME[area]}/notifications`;
+  if (showNav && session && items.some((i) => i.href === notificationsHref)) {
     // The unread count in the navigation. A failure here never breaks the page.
     let unread = 0;
     try {
@@ -27,7 +28,7 @@ export async function AppShell({ area, children }: { area: Role; children: React
       unstable_rethrow(err);
       reportError("load unread count", err);
     }
-    items = items.map((i) => (i.href === "/student/notifications" ? { ...i, count: unread } : i));
+    items = items.map((i) => (i.href === notificationsHref ? { ...i, count: unread } : i));
   }
   return (
     <>

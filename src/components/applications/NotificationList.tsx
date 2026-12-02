@@ -16,7 +16,8 @@ export function NotificationList({ items, markable, returnTo }: { items: Notific
   return (
     <ul className="notifs">
       {items.map((n) => {
-        const href = notificationHref(n.link);
+        // Announcements are plain messages: never a link, whatever the row holds.
+        const href = n.kind === "announcement" ? null : notificationHref(n.link);
         const unread = n.read_at === null;
         return (
           <li key={n.id} className={unread ? "unread" : undefined}>
@@ -27,7 +28,7 @@ export function NotificationList({ items, markable, returnTo }: { items: Notific
               <b>
                 {n.title} {unread ? <StatusPill tone="info" icon="sparkle" label="New" /> : null}
               </b>
-              {n.body ? <p>{n.body}</p> : null}
+              {n.body ? <p className="plain">{n.body}</p> : null}
               <time dateTime={n.created_at}>{formatDateTimeCAT(n.created_at)}</time>
             </div>
             {href || (markable && unread) ? (
