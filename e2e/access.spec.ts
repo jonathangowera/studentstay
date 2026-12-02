@@ -44,13 +44,16 @@ test.describe("only an owner can open /owner/listings/new", () => {
   }
 });
 
-// Bookings: only owners open /owner/bookings and only university administrators open /admin/bookings. Read only.
-const BOOKING_PAGES = [
+// Pages for one role only: bookings and documents. Read only.
+const ONE_ROLE_PAGES = [
   { path: "/owner/bookings", allowed: "owner" },
   { path: "/admin/bookings", allowed: "admin" },
+  // Documents: only students open /student/documents and only university administrators open /admin/documents.
+  { path: "/student/documents", allowed: "student" },
+  { path: "/admin/documents", allowed: "admin" },
 ] as const;
 
-for (const { path, allowed } of BOOKING_PAGES) {
+for (const { path, allowed } of ONE_ROLE_PAGES) {
   test.describe(`only ${allowed} can open ${path}`, () => {
     for (const role of ROLES.filter((r) => r !== allowed)) {
       test.describe(role, () => {
