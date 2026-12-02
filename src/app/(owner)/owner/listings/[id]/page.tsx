@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Rooms and beds" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function OwnerListing(props: { params: Promise<{ id: string }> }) {
+export default async function OwnerListing(props: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await props.params;
   const session = await requireRole("owner", UUID.test(id) ? `/owner/listings/${id}` : "/owner/listings");
   if (!UUID.test(id)) notFound();
@@ -46,6 +46,7 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
     errorRef = reportError("load owner listing", err).reference;
   }
   if (!errorRef && !listing) notFound();
+  const justCreated = (await props.searchParams)?.created === "1";
 
   // The moderator's note, only for the owner's own listing (found above) when it is Suspended or Requires review.
   // A failure here leaves the rest of the page working.
@@ -100,6 +101,11 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
               <StatusPill {...verificationBadge(listing.verification)} />
             </div>
           </div>
+          {justCreated ? (
+            <Callout tone="ok" title="Draft saved" role="status">
+              Next, add the rooms. Then submit the property for review. Students cannot see it until it is published.
+            </Callout>
+          ) : null}
           {note ? (
             note.errorRef ? (
               <ErrorNotice message="We could not load the moderator's note just now. Please try again." reference={note.errorRef} />

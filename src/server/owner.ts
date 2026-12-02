@@ -219,3 +219,32 @@ export async function ownerListingIds(supabase: Client, userId: string): Promise
   if (error) throw error;
   return (data ?? []).map((l) => l.id);
 }
+
+/**
+ * The id of the newest draft with this exact name for this business. A new listing is inserted without RETURNING
+ * (the read policy's can_see_listing is STABLE and cannot see a row made by the same statement), so the page looks it
+ * up afterwards, newest first.
+ */
+export async function newestDraftId(supabase: Client, partnerId: string, name: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("listings")
+    .select("id")
+    .eq("partner_id", partnerId)
+    .eq("name", name)
+    .eq("moderation", "draft")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return data?.[0]?.id ?? null;
+}
+
+export type ListingForWrite = { id: string; partner_id: string; moderation: ModerationState; roomCount: number };
+
+/** What a write needs to know about a listing: null unless it belongs to one of the owner's businesses. */
+export async function ownerListingForWrite(supabase: Client, partnerIds: readonly string[], listingId: string): Promise<ListingForWrite | null> {
+  if (!partnerIds.length) return null;
+  const { data, error } = await supabase.from("listings").select("id, partner_id, moderation, rooms(id)").eq("id", listingId).maybeSingle();
+  if (error) throw error;
+  if (!data || !partnerIds.includes(data.partner_id)) return null;
+  return { id: data.id, partner_id: data.partner_id, moderation: data.moderation, roomCount: (data.rooms ?? []).length };
+}
