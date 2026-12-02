@@ -9,6 +9,8 @@
  * Pure: the secret is passed in. Never log a cookie value or the secret.
  */
 export const ACTIVITY_COOKIE = "ss_activity";
+/** "Stay signed in" and the activity ping (POST). The proxy answers it with 401, not a redirect, once the session has ended. */
+export const ACTIVITY_PATH = "/session/activity";
 const VERSION = "v1";
 const HINT_LENGTH = 8;
 
@@ -71,4 +73,18 @@ export async function readActivity(value: string | undefined, sessionId: string,
   // verify() compares in constant time.
   const ok = await crypto.subtle.verify("HMAC", await hmacKey(secret), bytes, encoder.encode(payload(sessionId, activity)));
   return ok ? { status: "ok", activity } : { status: "invalid" };
+}
+
+/**
+ * HTTP-only, SameSite=Lax, Secure on https and in production builds. Not a browser-session cookie: Max-Age is the
+ * maximum session length, set again on every rewrite, so closing the browser does not delete it and reset the idle
+ * clock.
+ */
+export function activityCookieOptions(maxMs: number, secure: boolean) {
+  return { httpOnly: true, secure, sameSite: "lax" as const, path: "/", maxAge: Math.floor(maxMs / 1000) };
+}
+
+/** Deletes the cookie (same path and flags as when it was set). */
+export function clearedActivityCookie(secure: boolean) {
+  return { httpOnly: true, secure, sameSite: "lax" as const, path: "/", maxAge: 0 };
 }
