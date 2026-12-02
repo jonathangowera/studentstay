@@ -8,6 +8,7 @@ import { RemoveFromShortlist } from "@/components/listings/RemoveFromShortlist";
 import { reportError } from "@/lib/errors";
 import { compareHref } from "@/lib/listings/compare";
 import { cardsByIds, shortlistFor } from "@/server/listings";
+import { cardCovers, type CoverPhoto } from "@/server/photos";
 import { requireRole } from "@/server/session";
 
 export const metadata: Metadata = { title: "Your shortlist" };
@@ -17,10 +18,12 @@ export default async function ShortlistPage() {
 
   let saved: { listing_id: string; created_at: string }[] = [];
   let cards: Awaited<ReturnType<typeof cardsByIds>> = [];
+  let covers = new Map<string, CoverPhoto>();
   let error: { reference: string } | null = null;
   try {
     saved = await shortlistFor(session.userId);
     cards = await cardsByIds(saved.map((s) => s.listing_id));
+    covers = await cardCovers(cards.map((c) => c.id));
   } catch (err) {
     unstable_rethrow(err);
     error = reportError("load shortlist", err);
@@ -63,7 +66,7 @@ export default async function ShortlistPage() {
         <ul className="lcards">
           {listed.map((c) => (
             <li key={c.id} style={{ display: "grid", gap: ".5rem", alignContent: "start" }}>
-              <ListingCard card={c} heart="hidden" returnTo="/student/shortlist" />
+              <ListingCard card={c} heart="hidden" returnTo="/student/shortlist" cover={covers.get(c.id)} />
               <RemoveFromShortlist listingId={c.id} name={c.name ?? "this place"} />
             </li>
           ))}

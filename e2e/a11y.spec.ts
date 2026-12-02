@@ -46,6 +46,21 @@ test.describe("public pages", () => {
   test("a listing page passes axe, has one h1, no sideways scroll", async ({ page }) => {
     await checkPage(page, await firstListingPath(page));
   });
+  // Read only. Runs only when the first listing has photos; otherwise it shows the illustrations and there is no gallery.
+  test("a listing page's photo gallery works by keyboard", async ({ page }) => {
+    await page.goto(await firstListingPath(page));
+    const next = page.getByRole("button", { name: "Next photo" });
+    test.skip((await next.count()) === 0, "The first listing has fewer than two photos with the current demo data.");
+    const counter = page.getByText(/^Photo \d+ of \d+$/);
+    await expect(counter).toHaveText(/^Photo 1 of /);
+    await next.focus();
+    await page.keyboard.press("Enter");
+    await expect(counter).toHaveText(/^Photo 2 of /);
+    await page.getByRole("button", { name: "Previous photo" }).focus();
+    await page.keyboard.press("Space");
+    await expect(counter).toHaveText(/^Photo 1 of /);
+    await checkCurrent(page, "listing page after moving through the photos");
+  });
 });
 
 for (const role of ROLES as readonly E2ERole[]) {
@@ -69,6 +84,16 @@ test.describe("owner property page", () => {
     test.skip((await link.count()) === 0, "rachael has no property to open with the current demo data.");
     const path = (await link.getAttribute("href")) ?? "";
     await checkPage(page, path);
+    // The Photos section: the upload form, or the note that the property already has 10 photos. Nothing is uploaded.
+    await expect(page.getByRole("heading", { name: "Photos", level: 2 })).toBeVisible();
+    const upload = page.getByLabel("Photo", { exact: true });
+    if (await upload.count()) {
+      await expect(upload).toHaveAttribute("type", "file");
+      await expect(page.getByLabel("Caption (optional)")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Upload photo" })).toBeVisible();
+    } else {
+      await expect(page.getByText("the most allowed. Delete one to add another.")).toBeVisible();
+    }
     await page.getByText("Edit details", { exact: true }).click();
     await expect(page.getByRole("button", { name: "Save details" })).toBeVisible();
     await checkCurrent(page, `${path} with Edit details open`);

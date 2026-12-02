@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { ListingImage } from "@/components/listings/ListingImage";
+import { ListingGallery } from "@/components/listings/ListingGallery";
 import { BedsPill, BedStateLegend, FacilityList, NotAGuarantee, StaleNote, UpdatedPill, VerificationPill } from "@/components/listings/ListingBits";
 import { DetailTabs } from "@/components/listings/DetailTabs";
 import { BedGrid } from "@/components/listings/BedGrid";
@@ -15,6 +16,7 @@ import { listingDetail, savedListingIds } from "@/server/listings";
 import { openApplicationForPlace } from "@/server/applications";
 import { createClient } from "@/lib/supabase/server";
 import { getViewer } from "@/server/viewer";
+import { publicListingPhotos } from "@/server/photos";
 
 export async function generateMetadata({ params }: PageProps<"/listings/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -29,9 +31,11 @@ export default async function ListingPage({ params }: PageProps<"/listings/[id]"
 
   const { card, listing, rooms, distances } = detail;
   const name = card.name ?? "Listing";
-  const [saved, appliedRef] = await Promise.all([
+  const [saved, appliedRef, photos] = await Promise.all([
     savedListingIds(viewer.studentId, [card.id]),
     viewer.studentId ? openApplicationForPlace(await createClient(), viewer.studentId, card.id) : Promise.resolve(null),
+    // The owner's photos, cover first. None, or a failed read, keeps the illustrations.
+    publicListingPhotos(card.id),
   ]);
   const types = summariseRoomTypes(rooms);
   const nearest = distances[0];
@@ -217,18 +221,22 @@ export default async function ListingPage({ params }: PageProps<"/listings/[id]"
         </ol>
       </nav>
 
-      <div className="gallery">
-        {[
-          ["front", "Front"],
-          ["common", "Common area"],
-          ["bedroom", "Bedroom"],
-        ].map(([v, label], i) => (
-          <figure key={v}>
-            <ListingImage id={card.id} variant={i === 0 ? undefined : v} alt={`${name}, illustration of the ${label.toLowerCase()}`} />
-            <figcaption aria-hidden="true">Illustration, {label.toLowerCase()}</figcaption>
-          </figure>
-        ))}
-      </div>
+      {photos.length ? (
+        <ListingGallery listingId={card.id} listingName={name} photos={photos.flatMap((p) => (p.url ? [{ id: p.id, url: p.url, caption: p.caption }] : []))} />
+      ) : (
+        <div className="gallery">
+          {[
+            ["front", "Front"],
+            ["common", "Common area"],
+            ["bedroom", "Bedroom"],
+          ].map(([v, label], i) => (
+            <figure key={v}>
+              <ListingImage id={card.id} variant={i === 0 ? undefined : v} alt={`${name}, illustration of the ${label.toLowerCase()}`} />
+              <figcaption aria-hidden="true">Illustration, {label.toLowerCase()}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
 
       <div className="dgrid">
         <div className="stack">

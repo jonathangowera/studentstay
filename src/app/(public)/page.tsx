@@ -11,6 +11,7 @@ import { ROOM_TYPES, ROOM_TYPE_LABEL, institutionShortName } from "@/lib/listing
 import { featuredListings, institutions, listingAreas, type Institution, type ListingCardData } from "@/server/listings";
 import { getViewer } from "@/server/viewer";
 import { savedListingIds } from "@/server/listings";
+import { cardCovers } from "@/server/photos";
 
 async function load() {
   try {
@@ -25,7 +26,8 @@ async function load() {
 
 export default async function HomePage() {
   const [{ insts, areas, featured, error }, viewer] = await Promise.all([load(), getViewer()]);
-  const saved = await savedListingIds(viewer.studentId, featured.map((f) => f.id));
+  const ids = featured.map((f) => f.id);
+  const [saved, covers] = await Promise.all([savedListingIds(viewer.studentId, ids), cardCovers(ids)]);
 
   return (
     <>
@@ -198,7 +200,7 @@ export default async function HomePage() {
             <ul className="lcards">
               {featured.map((c) => (
                 <li key={c.id}>
-                  <ListingCard card={c} heart={viewer.heart} saved={saved.has(c.id)} returnTo="/" />
+                  <ListingCard card={c} heart={viewer.heart} saved={saved.has(c.id)} returnTo="/" cover={covers.get(c.id)} />
                 </li>
               ))}
             </ul>

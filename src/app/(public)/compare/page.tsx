@@ -14,6 +14,7 @@ import { GENDER_LABEL, ROOM_TYPE_LABEL, distanceEntries, institutionShortName } 
 import type { RoomTypeRange } from "@/lib/listings/rooms";
 import { cardsByIds, institutions, roomTypesFor, type Institution, type ListingCardData } from "@/server/listings";
 import { TableWrap } from "@/components/ui/TableWrap";
+import { cardCovers, type CoverPhoto } from "@/server/photos";
 
 export const metadata: Metadata = { title: "Compare places" };
 
@@ -25,12 +26,14 @@ export default async function ComparePage({ searchParams }: PageProps<"/compare"
   let rows: ListingCardData[] = [];
   let insts: Institution[] = [];
   let roomTypes = new Map<string, RoomTypeRange[]>();
+  let covers = new Map<string, CoverPhoto>();
   let error: FriendlyError | null = null;
   try {
-    const [cards, i, rt] = await Promise.all([cardsByIds(ids), institutions(), roomTypesFor(ids)]);
+    const [cards, i, rt, c] = await Promise.all([cardsByIds(ids), institutions(), roomTypesFor(ids), cardCovers(ids)]);
     rows = ids.map((id) => cards.find((c) => c.id === id)).filter((c): c is ListingCardData => !!c);
     insts = i;
     roomTypes = rt;
+    covers = c;
   } catch (err) {
     unstable_rethrow(err);
     error = reportError("load compare", err);
@@ -115,7 +118,7 @@ export default async function ComparePage({ searchParams }: PageProps<"/compare"
                       {rows.map((r) => (
                         <th scope="col" key={r.id}>
                           <div className="art-s">
-                            <ListingImage id={r.id} alt="" />
+                            <ListingImage id={r.id} alt="" src={covers.get(r.id)?.url} sizes="16rem" />
                           </div>
                           <Link href={`/listings/${r.id}`} style={{ color: "var(--ink)" }}>
                             {r.name}

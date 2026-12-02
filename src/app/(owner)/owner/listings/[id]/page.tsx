@@ -5,6 +5,7 @@ import { AddRoomForm } from "@/components/owner/AddRoomForm";
 import { ConfirmAvailability } from "@/components/owner/ConfirmAvailability";
 import { EditDetailsForm } from "@/components/owner/ListingForm";
 import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
+import { PhotosPanel, type PanelPhoto } from "@/components/owner/PhotosPanel";
 import { kindsFor } from "@/lib/documents/labels";
 import { groupCurrent, listingDocuments, type DocumentRow } from "@/server/documents";
 import { SubmitForReview } from "@/components/owner/SubmitForReview";
@@ -22,6 +23,7 @@ import { LISTING_TYPE_LABEL, moderationBadge, verificationBadge } from "@/lib/li
 import type { TransitionRow } from "@/lib/transitions";
 import { createClient } from "@/lib/supabase/server";
 import { NOTE_STATES, ownerBusinesses, ownerListingDetail, ownerModerationNote, type OwnerListingDetail } from "@/server/owner";
+import { listingPhotos } from "@/server/photos";
 import { transitionsFor } from "@/server/tickets";
 import { requireRole } from "@/server/session";
 
@@ -66,6 +68,16 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
     }
   }
   const docGroups = groupCurrent(ownerDocs?.rows ?? []);
+  // The property's photos, after the listing was found to be the owner's. A failure leaves the rest working.
+  let photos: { rows: PanelPhoto[]; errorRef: string | null } | null = null;
+  if (listing) {
+    try {
+      photos = { rows: (await listingPhotos(supabase, listing.id)).map((p) => ({ id: p.id, url: p.url, caption: p.caption })), errorRef: null };
+    } catch (err) {
+      unstable_rethrow(err);
+      photos = { rows: [], errorRef: reportError("load listing photos", err).reference };
+    }
+  }
 
   const submit = listing ? canSubmitForReview(listingRows, listing.moderation, listing.rooms.length) : null;
   const justCreated = (await props.searchParams)?.created === "1";
@@ -192,6 +204,8 @@ export default async function OwnerListing(props: { params: Promise<{ id: string
             </div>
           </section>
           <AddRoomForm listingId={listing.id} unitLabel={perUnit(listing.rent_unit)} />
+          {photos?.errorRef ? <ErrorNotice message="We could not load the photos just now. Please try again." reference={photos.errorRef} /> : null}
+          {photos && !photos.errorRef ? <PhotosPanel listingId={listing.id} listingName={listing.name} photos={photos.rows} /> : null}
           <section className="card" aria-labelledby="details-h">
             <div className="card-h">
               <div>

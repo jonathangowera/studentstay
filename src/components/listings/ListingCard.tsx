@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { ListingCardData } from "@/server/listings";
+import type { CoverPhoto } from "@/server/photos";
 import { cardDistances, institutionShortName, LISTING_TYPE_LABEL } from "@/lib/listings/labels";
 import { formatDistance, formatKwacha, perUnit } from "@/lib/format";
 import type { HeartMode } from "@/lib/listings/shortlist";
@@ -17,8 +18,11 @@ export function ListingCard({
   returnTo,
   compare = false,
   headingLevel = 3,
+  cover = null,
 }: {
   card: ListingCardData;
+  /** The owner's cover photo. Without one the card keeps the illustration. */
+  cover?: CoverPhoto | null;
   institution?: string | null;
   heart: HeartMode;
   saved?: boolean;
@@ -33,7 +37,7 @@ export function ListingCard({
   return (
     <article className="lcard">
       <div className="lc-media">
-        <ListingImage id={card.id} alt="" />
+        <ListingImage id={card.id} alt="" src={cover?.url} sizes="(max-width: 40rem) 100vw, (max-width: 64rem) 50vw, 22rem" />
         {card.type ? <span className="lc-badge">{LISTING_TYPE_LABEL[card.type]}</span> : null}
         {heart !== "hidden" ? (
           <span className="lc-fav">

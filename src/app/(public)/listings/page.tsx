@@ -30,6 +30,7 @@ import {
   institutionShortName,
 } from "@/lib/listings/labels";
 import { savedListingIds } from "@/server/listings";
+import { cardCovers } from "@/server/photos";
 import { loadListingsPage } from "@/server/listings-page";
 
 export const metadata: Metadata = { title: "Find a place to stay" };
@@ -79,7 +80,9 @@ export default async function ListingsPage({ searchParams }: PageProps<"/listing
   };
 
   const { f, insts, viewer, result, loadError } = await loadListingsPage(parsed, checkAddress);
-  const saved = await savedListingIds(viewer.studentId, result.rows.map((r) => r.id));
+  const ids = result.rows.map((r) => r.id);
+  // One query for every cover on the page. Cards without a photo keep the illustration.
+  const [saved, covers] = await Promise.all([savedListingIds(viewer.studentId, ids), cardCovers(ids)]);
 
   const instName = (code: string) => institutionShortName(code, insts.find((i) => i.code === code)?.name);
   const { distanceNeedsInstitution } = effectiveSort(f);
@@ -188,6 +191,7 @@ export default async function ListingsPage({ searchParams }: PageProps<"/listing
                     institution={f.institution}
                     heart={viewer.heart}
                     saved={saved.has(c.id)}
+                    cover={covers.get(c.id)}
                     returnTo={returnTo}
                     compare
                   />

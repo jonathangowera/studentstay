@@ -90,6 +90,22 @@ There is no automatic test that saves or activates a rule, because a saved versi
 5. Put things back: Activate the previous version from its row. Your draft stays as a version (it cannot be deleted).
 6. Sign in as `natasha.mwale@example.com` and open `/admin/rules` and `/admin/rules/new`: both go to the no-access page.
 
+### Property photos (manual)
+There is no automatic upload test, because it would change the live data. The e2e suite only checks that the owner's property page shows the Photos section with its upload field, that the listings page and a property page pass axe and do not scroll sideways at 360px, and (only when a listing already has two or more photos) that Previous photo and Next photo work from the keyboard. Agree a manual test with the team first: photos on a published property are public at once.
+
+Use only invented pictures: a drawing of a building, a plain coloured square, or a photo of an empty room you made for the test. Never a photo of a real person, a real ID, or someone else's property. Make three small files: `front.jpg`, `kitchen.png` and `yard.webp`, each under 4 MB.
+1. Sign in as `rachael.musongo@example.com`. Open My properties and one of her properties (a draft works too). The Photos section says "No photos yet" and "0 of 10 photos".
+2. Upload `front.jpg` with the caption Front of the building. It shows "Photo added. It is the cover photo." and Photo 1 of 1 with the Cover photo pill. Upload `kitchen.png` with no caption and `yard.webp` with the caption Back yard.
+3. Try these. Each is refused with a plain message and nothing is added: a `.gif`; a text file renamed to `notes.jpg` (wrong first bytes); a `.png` renamed to `.jpg`; a picture over 4 MB. The caption box stops at 140 characters.
+4. Press Move up on Photo 3, then Make cover on it. It becomes Photo 1 with the Cover photo pill. Press Move down on the cover. The numbers stay 1, 2, 3 with one cover.
+5. Open Edit caption on the photo with no caption, type Shared kitchen and Save caption. Then clear it and save again: it shows "No caption".
+6. Press Delete on the cover. The dialog says it is the cover photo and the next photo becomes the cover. Press Cancel: nothing changes and focus returns to the Delete button. Press Delete again and Delete photo. It shows "Photo deleted." and the next photo is now the cover.
+7. Delete really removes the file (only after the migration with the managers' read rule is applied): before step 6, open the cover photo in a new tab (right-click the preview, Open image in new tab) and copy its address, which looks like `.../storage/v1/object/public/listing-photos/<listing id>/<random id>.jpg`. After the delete, open that address again in a private window. It must answer "Object not found" (or an error page), not the picture. If the page instead said "The photo was removed from the property. Its file will be cleaned up later.", the file was not removed: note the reference and tell the project owner.
+8. Upload until the property has 10 photos. The upload form is replaced by "This property has 10 photos, the most allowed. Delete one to add another."
+9. Sign out (anonymous visitor). If the property is published: on `/listings` its card shows the cover photo; other cards keep the illustration. Open the property page: the gallery shows the cover first, with the caption as a label. Press Tab to Next photo and press Enter, then Previous photo and Space: "Photo 2 of N" changes and is read out by a screen reader. Narrow the window to 360px: nothing scrolls sideways and the page does not jump when a photo loads. A draft property is not on `/listings` at all.
+10. Sign in as `platform.admin@example.com` and open `/system/listings`. Each listing shows its photo count and a small cover preview; published ones have View public page.
+11. Clean up: delete the test photos as rachael, so the demo data is as before.
+
 ### Warning: the writes project changes the live demo data
 There is one Supabase project, and the end-to-end tests use it. `npm run e2e:writes` with `E2E_ALLOW_WRITES=1` really approves APP-2026-0412, creates a booking and records a simulated deposit payment. The app cannot undo this. Putting the demo data back needs SQL by the project owner. Run it only when the team agrees, and tell the team afterwards. Never set `E2E_ALLOW_WRITES=1` in `.env.e2e` for everyday use.
 
