@@ -52,6 +52,7 @@ Results: the list in the terminal, and an HTML report in `playwright-report/` (`
   - Accessibility (`a11y.spec.ts`): axe with the WCAG 2.0 and 2.1 A and AA tags on every smoke-test page, at both widths. It fails on a serious or critical violation and lists the rule and the elements. Each page must have exactly one h1. At 360px the page must not scroll sideways.
   - Dialogs (`dialogs.spec.ts`): Withdraw (tracker for APP-2026-0412), Pay (`/student/pay/APP-2026-0412`) and Assign (`/owner/tickets`). Each opens with Enter on its focused button, focus moves inside, Escape closes it and focus returns to the button. When a button is not on the page for the current data, the test is skipped and says why.
     - Pay is skipped on purpose for now: see "Pay dialog" below.
+    - Assign uses one repair on rachael's properties that is Waiting to be assigned (or, failing that, Reopened). With the dialog open it also runs axe and, at 360px, checks that nothing scrolls sideways and the dialog fits the window. It closes the dialog once with Escape and once with Cancel. It never chooses a technician or presses "Assign and notify", fails if any form is sent, and after a reload checks that the repair still has the same status and the same "Assigned to". Without such a repair it is skipped; see "Data for the Assign dialog test" below.
 - `session` (`session.spec.ts`, only with `npm run e2e:session`), at 1440px, plus the warning at 360px:
   - Sign-in sets `ss_activity`: HTTP-only, Lax, Secure (except with `E2E_DEV=1` on http), lasting 12 hours, not readable from page scripts.
   - With `SESSION_SECRET`: a correctly signed cookie with the last activity 31 minutes ago sends the next request to `/sign-in?reason=idle&next=%2Fstudent%2Fapplications`, and the session has really ended.
@@ -59,6 +60,18 @@ Results: the list in the terminal, and an HTML report in `playwright-report/` (`
   - The warning, with Playwright's fake clock in the browser only (the server keeps 30 minutes): it opens 2 minutes before the limit with focus on "Stay signed in", the countdown moves, axe passes and nothing scrolls sideways at 360px, Escape does not close it, "Stay signed in" closes it and returns focus, and at zero the browser goes to `/sign-in?reason=idle`. It never presses "Sign out now", which would end the student's sessions everywhere, including the saved one.
 - `writes` (`*.writes.spec.ts`), only with `E2E_ALLOW_WRITES=1`. Every test title starts with "CHANGES LIVE DATA" and says what it changes.
   - `flow.writes.spec.ts`: Johnson approves APP-2026-0412, Natasha pays the simulated deposit by Card, the receipt shows, and a second attempt shows "This deposit is already paid". It first checks that APP-2026-0412 is still waiting for approval, and skips with a message if not.
+
+### Data for the Assign dialog test (one time, by hand)
+The Assign dialog test needs a repair on one of rachael's properties that nobody has assigned. The demo data has none, and no test creates one. The project owner sets it up once, by hand, in the app. Use invented text only.
+1. Sign in as `natasha.mwale@example.com`. Apply privately to one of rachael's properties (Olympia Park or Northmead), and submit the application.
+2. Sign in as `rachael.musongo@example.com`. Open Applications, open natasha's application and Accept it, choosing a free bed. The bed is held for 48 hours.
+3. Sign in as natasha again, within those 48 hours. Open the application and pay the demonstration deposit (Mobile money or Card). No real money moves. The booking is now reserved.
+4. Still as natasha, open Repairs and report a repair for that place, for example "Dripping kitchen tap". Do not assign it.
+5. Run `npm run e2e`. The Assign test now runs instead of being skipped.
+
+What this leaves in the shared demo data, which the app cannot undo: one private application (accepted), one simulated deposit payment (successful), one booking (reserved) on a bed at that property, and one repair request (Waiting to be assigned), with their timeline entries, notifications and audit log rows. Owner reports and the tenants of that property now count natasha. Tell the team.
+
+Keep the repair waiting. If someone assigns it, the test looks for a Reopened repair instead, and otherwise is skipped again. Reporting a second repair as natasha (step 4) brings it back.
 
 ### Pay dialog (skipped until after the presentation)
 The Pay test needs APP-2026-0412 to have a deposit to pay, which happens only after it is approved. Approving it is the live demonstration, so it stays waiting for approval and the test is skipped with a message that says so. Nobody approves it to make this test run, and `flow.writes.spec.ts` is unchanged. After the presentation, once APP-2026-0412 has been approved (by the demonstration itself or by `npm run e2e:writes`, agreed with the team) and before its deposit is paid, the test runs by itself; it never pays. Once the deposit is paid there is again nothing to pay and it is skipped. Turning it on for good then means pointing it at another approved, unpaid application.
