@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { expectNoSeriousAxeViolations, expectNoSidewaysScrollOnMobile } from "./axe";
 import { ROLES, type E2ERole } from "./env";
 import { asRole, expect, firstListingPath, signedOut, test } from "./fixtures";
 import { PUBLIC_PAGES, ROLE_PAGES } from "./pages";
@@ -9,7 +9,6 @@ import { PUBLIC_PAGES, ROLE_PAGES } from "./pages";
  * Fails on serious or critical axe violations (WCAG 2.0 and 2.1, levels A and AA), on more or fewer than one h1,
  * and at 360px on a page that scrolls sideways.
  */
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 async function checkPage(page: Page, path: string) {
   const response = await page.goto(path);
@@ -20,20 +19,9 @@ async function checkPage(page: Page, path: string) {
 
 /** The checks on the page as it is now, for example after opening a closed section. */
 async function checkCurrent(page: Page, path: string) {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
-  const blocking = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  const report = blocking.map((v) => `${v.impact} ${v.id}: ${v.help}\n    ${v.nodes.map((n) => n.target.join(" ")).join("\n    ")}`).join("\n");
-  expect(blocking, `axe found serious or critical problems on ${path}:\n${report}`).toEqual([]);
-
+  await expectNoSeriousAxeViolations(page, path);
   await expect(page.locator("h1"), `${path} has exactly one h1`).toHaveCount(1);
-
-  if (test.info().project.name === "mobile") {
-    const { scrollWidth, innerWidth } = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-    }));
-    expect(scrollWidth, `${path} scrolls sideways at ${innerWidth}px`).toBeLessThanOrEqual(innerWidth);
-  }
+  await expectNoSidewaysScrollOnMobile(page, path);
 }
 
 test.describe("public pages", () => {
