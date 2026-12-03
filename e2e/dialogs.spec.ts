@@ -56,11 +56,19 @@ test.describe("student dialogs", () => {
     await checkDialog(page, page.getByRole("button", { name: "Withdraw application" }), "Withdraw");
   });
 
+  // Skipped on purpose until after the presentation: see docs/testing.md, "Pay dialog". Do not approve
+  // APP-2026-0412 to make it run.
   test(`Pay on ${DEMO_APPLICATION} opens by keyboard and closes with Escape (not confirmed)`, async ({ page }) => {
     await page.goto(`/student/pay/${DEMO_APPLICATION}`);
     const card = page.locator("#pm-card");
     if (!(await appears(card))) {
-      test.skip(true, `Pay: ${DEMO_APPLICATION} has no deposit to pay with the current demo data, so there is no dialog to check.`);
+      const said = ((await page.locator("main").getByRole("status").first().textContent({ timeout: 2_000 }).catch(() => null)) ?? "").trim();
+      test.skip(
+        true,
+        `Pay: ${DEMO_APPLICATION} has no deposit to pay${said ? ` (the page says "${said}")` : ""}, so there is no Pay dialog to check. ` +
+          `${DEMO_APPLICATION} is kept waiting for approval on purpose, because approving it is the live demonstration. ` +
+          `Turn this check on after the presentation: see docs/testing.md, "Pay dialog".`,
+      );
     }
     // Choosing a method only changes the form on the page.
     await card.check();
