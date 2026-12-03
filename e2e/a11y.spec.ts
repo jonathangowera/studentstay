@@ -24,6 +24,12 @@ async function checkCurrent(page: Page, path: string) {
   await expectNoSidewaysScrollOnMobile(page, path);
 }
 
+/** How many listings with a cover photo the gallery test opens, at most, looking for one with two or more photos. */
+const GALLERY_TRIES = 5;
+const GALLERY_SKIP =
+  "Photo gallery: no listing with two or more photos was found, so there are no Previous and Next buttons to check. " +
+  'This test does not upload photos. To run it, upload two photos to a published property, as in docs/testing.md, "Property photos (manual)", steps 1 and 2.';
+
 test.describe("public pages", () => {
   signedOut();
   for (const path of PUBLIC_PAGES) {
@@ -34,11 +40,29 @@ test.describe("public pages", () => {
   test("a listing page passes axe, has one h1, no sideways scroll", async ({ page }) => {
     await checkPage(page, await firstListingPath(page));
   });
-  // Read only. Runs only when the first listing has photos; otherwise it shows the illustrations and there is no gallery.
+  // Read only. Needs a published listing with two or more photos; the test never uploads one. Previous and Next
+  // appear only with two or more photos, so it opens the listings on the first page of /listings whose card shows a
+  // cover photo (at most GALLERY_TRIES of them) and uses the first with a Next photo button.
   test("a listing page's photo gallery works by keyboard", async ({ page }) => {
-    await page.goto(await firstListingPath(page));
+    await page.goto("/listings");
+    await expect(page.locator("h1")).toBeVisible();
+    const withCover = page.locator("article.lcard").filter({ has: page.locator("img.photo") });
+    const hrefs = (await withCover.locator("h2 a, h3 a").evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? "")))
+      .filter((h) => /^\/listings\/[0-9a-f-]{36}$/.test(h))
+      .slice(0, GALLERY_TRIES);
+    test.skip(hrefs.length === 0, `${GALLERY_SKIP} No listing on the first page of /listings has a cover photo.`);
+
     const next = page.getByRole("button", { name: "Next photo" });
-    test.skip((await next.count()) === 0, "The first listing has fewer than two photos with the current demo data.");
+    let found = false;
+    for (const href of hrefs) {
+      await page.goto(href);
+      await expect(page.locator("h1")).toBeVisible();
+      if (await next.count()) {
+        found = true;
+        break;
+      }
+    }
+    test.skip(!found, `${GALLERY_SKIP} ${hrefs.length} listing(s) on the first page of /listings have a cover photo, but none has a second photo.`);
     const counter = page.getByText(/^Photo \d+ of \d+$/);
     await expect(counter).toHaveText(/^Photo 1 of /);
     await next.focus();
